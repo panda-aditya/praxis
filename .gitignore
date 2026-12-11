@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Data: raw data and local databases never go in git.
+# Small committed summaries live under results/ and journal/.
+data/
+*.sqlite
+*.sqlite3
+*.db
+*.parquet
+cache/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Native bindings build output
+bindings/build/
+_skbuild/
+*.pyd
+*.so
+
+# Site
+site/node_modules/
+site/.next/
+site/out/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

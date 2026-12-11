@@ -1,0 +1,20 @@
+target-version = "py312"
+line-length = 100
+extend-exclude = ["site"]
+
+[lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # import order
+    "B",    # bugbear
+    "UP",   # pyupgrade
+    "SIM",  # simplify
+    "DTZ",  # naive datetimes (point-in-time code must be timezone-aware)
+    "PT",   # pytest style
+    "RUF",  # ruff-specific
+]
+
+[lint.per-file-ignores]
+"tests/**" = ["DTZ"]
