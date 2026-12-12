@@ -17,6 +17,7 @@ action with an ex-date after ``s``.
 from __future__ import annotations
 
 import sqlite3
+from bisect import bisect_right
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
@@ -233,10 +234,22 @@ def adjust(
         price_factor.append((ex, f))
         volume_factor.append((ex, split))
 
+    if not price_factor:
+        return list(raw)
+    # Suffix products: the factor for a bar is the product over ex-dates after it.
+    exs = [ex for ex, _ in price_factor]
+    pf_suffix = [1.0] * (len(exs) + 1)
+    vf_suffix = [1.0] * (len(exs) + 1)
+    for k in range(len(exs) - 1, -1, -1):
+        pf_suffix[k] = pf_suffix[k + 1] * price_factor[k][1]
+        vf_suffix[k] = vf_suffix[k + 1] * volume_factor[k][1]
     out = []
     for b in raw:
-        pf = _product(f for ex, f in price_factor if ex > b.session)
-        vf = _product(f for ex, f in volume_factor if ex > b.session)
+        k = bisect_right(exs, b.session)
+        pf, vf = pf_suffix[k], vf_suffix[k]
+        if pf == 1.0 and vf == 1.0:
+            out.append(b)
+            continue
         out.append(
             replace(
                 b,
@@ -272,13 +285,6 @@ def apply_actions_to_holding(
             assert a.cash is not None
             cash += shares * a.cash
     return shares, cash
-
-
-def _product(xs: Iterable[float]) -> float:
-    p = 1.0
-    for x in xs:
-        p *= x
-    return p
 
 
 def _bar(r: tuple[object, ...]) -> Bar:

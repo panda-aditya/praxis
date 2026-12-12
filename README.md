@@ -1,6 +1,15 @@
 # Praxis
 
-A systematic trading research platform, in early development. Only the repository skeleton exists so far: there are no signals, backtests or results yet.
+A systematic trading research platform, in development. The point-in-time data layer, the backtester, the factor library, the evaluation harness, portfolio construction and the pre-trade risk bindings are built and tested. No results are published yet, and nothing has traded.
+
+## What exists so far
+
+- **Point-in-time data.** S&P 500 membership since 2010; daily prices stored raw with splits and dividends, adjusted as of each decision date; SEC XBRL fundamentals usable only from the first close after EDGAR accepted the filing; sectors from each filing's own SIC code. A guard raises if anything reads data from after the decision time.
+- **Backtester.** Daily and event-driven: limit-on-open orders at a protection price, costs, short borrow, corporate actions, ticker changes and delistings, with a pinned result hash for reproducibility.
+- **Factors.** Momentum, short-term reversal, earnings yield, book-to-price, gross profitability, accruals, leverage and low volatility, sector-neutralised, with IC and quantile-spread research.
+- **Evaluation.** Walk-forward and purged k-fold splits with an embargo, the deflated Sharpe ratio, the probability of backtest overfitting, and an append-only, hash-chained registry of every configuration tried.
+- **Portfolio construction.** A Ledoit-Wolf shrinkage risk model and a dollar-, beta- and sector-neutral optimiser with position and leverage caps and a turnover cost, plus factor and sector attribution.
+- **Pre-trade risk.** [Fulcrum](https://github.com/panda-aditya/fulcrum)'s C++ risk engine, built into Praxis through pybind11. Every order is checked as a limit order at the protection price that is then sent to the broker, and dollars and shares become Fulcrum's integer ticks in one audited module (`praxis/risk.py`).
 
 ## What it will do
 
@@ -12,11 +21,14 @@ No real money is traded, and nothing here is a claim of alpha. Results will be r
 ## Data sources
 
 - **S&P 500 membership** (`praxis/data/`), rebuilt from 2010 onward from dated additions, removals and ticker renames. It combines Wikipedia's [List of S&P 500 companies](https://en.wikipedia.org/wiki/List_of_S%26P_500_companies) and [Historical components of the S&P 500](https://en.wikipedia.org/wiki/Historical_components_of_the_S%26P_500) (CC BY-SA 4.0) with the constituent snapshots in [fja05680/sp500](https://github.com/fja05680/sp500) (MIT). [`SP500_SOURCES.md`](praxis/data/SP500_SOURCES.md) describes the method, the corrections and how well the two sources agree. `jobs/build_sp500_universe.py` regenerates the files.
+- **Fundamentals**: company filings and XBRL facts from [SEC EDGAR](https://www.sec.gov/edgar), mapped to index members by `jobs/build_sp500_ciks.py` (`praxis/data/sp500_cik.csv`). The parsing rules are adapted from [Lumina](https://github.com/panda-aditya/lumina-engine) (MIT).
+- **Sectors**: the Fama-French 12-industry SIC definitions from [Kenneth French's data library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html).
+- **Prices and corporate actions**: [Alpaca](https://alpaca.markets/) market data, from January 2016.
 - **Trading calendar**: NYSE sessions, holidays and early closes from [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars).
 
 ## Development
 
-Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
+Requires Python 3.12, [uv](https://docs.astral.sh/uv/) and a C++20 compiler (MSVC on Windows, GCC or Clang elsewhere); `uv sync` builds the risk-engine extension.
 
 ```
 uv sync

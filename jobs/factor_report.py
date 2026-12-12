@@ -1,6 +1,6 @@
 """Write the factor research report (``reports/factors.md``) from the local store.
 
-Usage: python jobs/factor_report.py [--db data/praxis.sqlite] [--start 2016-01-01] [--end DATE]
+Usage: python jobs/factor_report.py [--db data/praxis.sqlite] [--start 2017-01-01] [--end DATE]
 
 Needs prices (jobs/ingest_prices.py) and fundamentals (jobs/ingest_fundamentals.py).
 Every factor evaluated is recorded in the trial registry (``registry/trials.jsonl``).
@@ -9,7 +9,6 @@ Every factor evaluated is recorded in the trial registry (``registry/trials.json
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 import time
 from datetime import date
@@ -20,6 +19,7 @@ sys.path.insert(0, str(REPO))
 
 from praxis.backtest.data import load_fundamentals, load_market  # noqa: E402
 from praxis.evaluation.trials import Registry  # noqa: E402
+from praxis.evaluation.version import code_version  # noqa: E402
 from praxis.research.ic import summarise  # noqa: E402
 from praxis.research.report import research  # noqa: E402
 from praxis.store.facts import FactStore  # noqa: E402
@@ -31,7 +31,7 @@ from praxis.universe import CikMap, Universe  # noqa: E402
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", type=Path, default=REPO / "data" / "praxis.sqlite")
-    ap.add_argument("--start", type=date.fromisoformat, default=date(2016, 1, 1))
+    ap.add_argument("--start", type=date.fromisoformat, default=date(2017, 1, 1))
     ap.add_argument("--end", type=date.fromisoformat, default=date(2025, 12, 31))
     ap.add_argument("--out", type=Path, default=REPO / "reports" / "factors.md")
     args = ap.parse_args()
@@ -46,9 +46,7 @@ def main() -> None:
     result = research(universe, market, fundamentals, args.start, args.end)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(result.render(), encoding="utf-8")
-    version = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True, check=False
-    ).stdout.strip()
+    version = code_version(REPO)
     registry = Registry(REPO / "registry" / "trials.jsonl")
     for name, panel in result.scores.items():
         s = summarise(panel, result.forward[1])

@@ -146,6 +146,10 @@ class Universe:
         self.anchor_date = anchor_date
         self.anchor = tuple(anchor)
         self.events = tuple(sorted(events, key=Event.sort_key))
+        self._renames: dict[date, list[tuple[str, str]]] = {}
+        for e in self.events:
+            if e.action == "rename":
+                self._renames.setdefault(e.date, []).append((e.ticker, e.new_ticker))
         if any(e.date > anchor_date for e in self.events):
             raise MembershipError("events dated after the anchor date")
         tickers = frozenset(c.ticker for c in anchor)
@@ -203,8 +207,7 @@ class Universe:
 
     def renames_on(self, on: date) -> list[tuple[str, str]]:
         """(old ticker, new ticker) for each ticker change that takes effect on ``on``."""
-        return [(e.ticker, e.new_ticker) for e in self.events
-                if e.action == "rename" and e.date == on]  # fmt: skip
+        return list(self._renames.get(on, ()))
 
     def change_dates(self) -> tuple[date, ...]:
         return tuple(self._dates[1:])

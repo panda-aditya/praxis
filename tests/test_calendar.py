@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -84,3 +84,26 @@ def test_first_close_after(released: datetime, usable_close_on: date) -> None:
 def test_first_close_after_refuses_naive_times() -> None:
     with pytest.raises(ValueError, match="naive"):
         calendar.first_close_after(datetime(2024, 3, 5, 12, 0))
+
+
+def test_the_session_table_agrees_with_the_exchange_calendar() -> None:
+    import exchange_calendars as xcals
+    import pandas as pd
+
+    cal = xcals.get_calendar("XNYS", start=calendar.CALENDAR_START.isoformat())
+    days = [ts.date() for ts in cal.sessions]
+    assert calendar.sessions(days[0], days[-1]) == days
+    for d in days[::37]:
+        ts = pd.Timestamp(d)
+        assert calendar.session_close(d) == cal.session_close(ts).to_pydatetime()
+        assert calendar.session_open(d) == cal.session_open(ts).to_pydatetime()
+        assert calendar.is_early_close(d) == (ts in cal.early_closes)
+    for d in [days[0] + timedelta(days=k) for k in range(1, 7300, 11)]:
+        ts = pd.Timestamp(d)
+        prev = cal.date_to_session(ts, "previous")
+        nxt = cal.date_to_session(ts, "next")
+        expect_prev = cal.previous_session(prev) if prev == ts else prev
+        expect_next = cal.next_session(nxt) if nxt == ts else nxt
+        assert calendar.previous_session(d) == expect_prev.date()
+        assert calendar.next_session(d) == expect_next.date()
+        assert calendar.is_session(d) == cal.is_session(ts)

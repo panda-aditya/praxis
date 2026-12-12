@@ -111,6 +111,10 @@ class PointInTime:
     def decision_time(self) -> datetime:
         return self.guard.decision_time
 
+    @property
+    def has_fundamentals(self) -> bool:
+        return self._fundamentals is not None
+
     def members(self) -> frozenset[str]:
         return self._universe.members(self.session)
 
@@ -129,11 +133,7 @@ class PointInTime:
 
     def history(self, symbol: str, sessions: int, adjustment: Adjustment = "split") -> list[Bar]:
         """The last ``sessions`` bars up to and including the decision session."""
-        start = self.session
-        for _ in range(sessions + 10):  # a little slack for missing bars
-            if start <= calendar.CALENDAR_START:
-                break
-            start = calendar.previous_session(start)
+        start = calendar.sessions_before(self.session, sessions + 10)  # slack for gaps
         return self.bars(symbol, start, self.session, adjustment)[-sessions:]
 
     def actions(self, symbol: str) -> list[CorporateAction]:

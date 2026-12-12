@@ -1,0 +1,165 @@
+"""The portfolio backtest report: net-of-cost performance, turnover, costs, deflated Sharpe
+against every configuration tried, exposures and return attribution."""
+
+from __future__ import annotations
+
+import itertools
+import math
+import statistics
+from dataclasses import dataclass
+
+from praxis.backtest.data import MemoryPrices
+from praxis.backtest.engine import Result
+from praxis.evaluation.stats import (
+    deflated_sharpe,
+    expected_max_sharpe,
+    kurtosis,
+    sharpe,
+    skewness,
+)
+from praxis.portfolio.attribution import Attribution, attribute, exposures
+from praxis.portfolio.strategy import Decision
+from praxis.research.report import holding_return
+from praxis.universe import Universe
+
+DAYS_PER_YEAR = 252
+
+
+@dataclass(frozen=True)
+class Performance:
+    start: str
+    end: str
+    days: int
+    total_return: float
+    annual_return: float
+    annual_vol: float
+    sharpe: float  # annualised, net of costs
+    daily_sharpe: float
+    skew: float
+    kurt: float
+    max_drawdown: float
+    annual_turnover: float  # traded notional / average equity, per year
+    trading_costs: float
+    borrow_costs: float
+    trials: int
+    expected_max_daily_sharpe: float
+    deflated_sharpe: float  # P(true Sharpe > the best expected by luck across the trials)
+
+    def metrics(self) -> dict[str, float]:
+        return {
+            "sharpe": self.daily_sharpe,
+            "annual_sharpe": self.sharpe,
+            "annual_return": self.annual_return,
+            "annual_vol": self.annual_vol,
+            "max_drawdown": self.max_drawdown,
+            "annual_turnover": self.annual_turnover,
+            "days": float(self.days),
+        }
+
+
+def performance(result: Result, trials: int = 1, sharpe_variance: float = 0.0) -> Performance:
+    eq = [d.equity for d in result.days]
+    if len(eq) < 3:
+        raise ValueError("too short a run to measure")
+    rets = [b / a - 1 for a, b in itertools.pairwise(eq)]
+    sr = sharpe(rets)
+    peak, mdd = eq[0], 0.0
+    for e in eq:
+        peak = max(peak, e)
+        mdd = min(mdd, e / peak - 1)
+    years = len(rets) / DAYS_PER_YEAR
+    skew, kurt = skewness(rets), kurtosis(rets)
+    trials = max(trials, 1)
+    return Performance(
+        start=result.days[0].session.isoformat(),
+        end=result.days[-1].session.isoformat(),
+        days=len(rets),
+        total_return=eq[-1] / eq[0] - 1,
+        annual_return=statistics.fmean(rets) * DAYS_PER_YEAR,
+        annual_vol=statistics.stdev(rets) * math.sqrt(DAYS_PER_YEAR),
+        sharpe=sr * math.sqrt(DAYS_PER_YEAR),
+        daily_sharpe=sr,
+        skew=skew,
+        kurt=kurt,
+        max_drawdown=mdd,
+        annual_turnover=sum(d.traded_notional for d in result.days) / statistics.fmean(eq) / years,
+        trading_costs=sum(d.trading_costs for d in result.days),
+        borrow_costs=sum(d.borrow_costs for d in result.days),
+        trials=trials,
+        expected_max_daily_sharpe=expected_max_sharpe(trials, sharpe_variance),
+        deflated_sharpe=deflated_sharpe(sr, len(rets), trials, sharpe_variance, skew, kurt),
+    )
+
+
+def attribution(
+    decisions: list[Decision], market: MemoryPrices, universe: Universe
+) -> tuple[Attribution, int]:
+    """Sum of each holding period's attribution, at the weights decided at its start, and
+    the number of periods."""
+    total = Attribution()
+    periods = 0
+    for a, b in itertools.pairwise(decisions):
+        if not a.weights:
+            continue
+        tickers = sorted({t for z in a.scores.values() for t in z} | set(a.weights))
+        returns: dict[str, float] = {}
+        for t in tickers:
+            r = holding_return(market, universe, t, a.session, b.session)
+            if r is not None:
+                returns[t] = r[0]
+        total.add(attribute(a.weights, returns, a.scores, a.sectors))
+        periods += 1
+    return total, periods
+
+
+def render(
+    name: str, perf: Performance, attr: Attribution, periods: int, decisions: list[Decision]
+) -> str:
+    p = perf
+    lines = [
+        f"# {name}: backtest {p.start} to {p.end}",
+        "",
+        "Net of trading costs and borrow. Paper simulation, not real money.",
+        "",
+        "| measure | value |",
+        "|---|---|",
+        f"| total return | {p.total_return:+.2%} |",
+        f"| annual return | {p.annual_return:+.2%} |",
+        f"| annual volatility | {p.annual_vol:.2%} |",
+        f"| Sharpe (annualised, net) | {p.sharpe:.2f} |",
+        f"| max drawdown | {p.max_drawdown:.2%} |",
+        f"| annual turnover | {p.annual_turnover:.1f}x |",
+        f"| trading costs | ${p.trading_costs:,.0f} |",
+        f"| borrow costs | ${p.borrow_costs:,.0f} |",
+        f"| configurations tried (trial registry) | {p.trials} |",
+        f"| Sharpe the best of them would show by luck (daily) "
+        f"| {p.expected_max_daily_sharpe:.4f} |",
+        f"| deflated Sharpe | {p.deflated_sharpe:.3f} |",
+        "",
+        f"## Return by source ({periods} holding periods, at start-of-period weights)",
+        "",
+        "| source | return |",
+        "|---|---|",
+        f"| market | {attr.market:+.2%} |",
+    ]
+    lines += [f"| factor: {k} | {v:+.2%} |" for k, v in sorted(attr.factors.items())]
+    lines += [f"| specific | {attr.specific:+.2%} |", f"| **total** | {attr.total:+.2%} |"]
+    lines += ["", "## Return by sector", "", "| sector | return |", "|---|---|"]
+    lines += [f"| {k} | {v:+.2%} |" for k, v in sorted(attr.sectors.items())]
+    held = [d for d in decisions if d.weights]
+    if held:
+        last = held[-1]
+        e = exposures(last.weights, last.scores, last.sectors, last.betas)
+        lines += [
+            "",
+            f"## Exposures at the last rebalance ({last.session})",
+            "",
+            f"Gross {e.gross:.2f}, net {e.net:+.4f}, beta {e.beta:+.4f}.",
+            "",
+            "| factor | exposure |",
+            "|---|---|",
+        ]
+        lines += [f"| {k} | {v:+.3f} |" for k, v in e.factors.items()]
+        lines += ["", "| sector | net weight |", "|---|---|"]
+        lines += [f"| {k} | {v:+.4f} |" for k, v in e.sectors.items()]
+    return "\n".join(lines) + "\n"

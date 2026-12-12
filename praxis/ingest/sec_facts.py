@@ -18,6 +18,7 @@ HTTP goes through an injectable ``fetch`` function so tests run without the netw
 from __future__ import annotations
 
 import gzip
+import http.client
 import json
 import re
 import time
@@ -46,7 +47,7 @@ def http_fetch(
     user_agent: str, *, min_interval: float = 0.125, retries: int = 5, pause: float = 1.0
 ) -> Fetch:
     """A fetch function that identifies itself, stays under EDGAR's 10 requests a second,
-    and retries rate limits and server errors."""
+    and retries rate limits, server errors and dropped connections."""
     last = [0.0]
 
     def fetch(url: str) -> bytes:
@@ -69,11 +70,11 @@ def http_fetch(
                     time.sleep(pause * 2**attempt)
                     continue
                 raise SecError(f"HTTP {e.code} for {url}") from None
-            except urllib.error.URLError as e:
+            except (OSError, http.client.HTTPException) as e:
                 if attempt < retries:
                     time.sleep(pause * 2**attempt)
                     continue
-                raise SecError(f"network error for {url}: {e.reason}") from None
+                raise SecError(f"network error for {url}: {e!r}") from None
         raise SecError(f"gave up on {url}")  # pragma: no cover
 
     return fetch

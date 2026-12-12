@@ -114,6 +114,9 @@ def main() -> None:
     ap.add_argument("--end", type=date.fromisoformat, default=None)
     ap.add_argument("--feed", default="sip")
     ap.add_argument("--symbols", nargs="*", default=None)
+    ap.add_argument(
+        "--skip", type=int, default=0, help="resume: skip this many tickers already ingested"
+    )
     ap.add_argument("--report-only", action="store_true")
     ap.add_argument("--report-start", type=date.fromisoformat, default=date(2016, 1, 1))
     args = ap.parse_args()
@@ -125,7 +128,7 @@ def main() -> None:
     store = PriceStore(connect(args.db))
 
     if not args.report_only:
-        tickers = args.symbols or tickers_between(universe, args.start, end)
+        tickers = (args.symbols or tickers_between(universe, args.start, end))[args.skip :]
         print(f"ingesting {len(tickers)} tickers, {args.start}..{end}, feed {args.feed}")
         try:
             keys = alpaca_keys()

@@ -28,8 +28,17 @@ jobs:
         with:
           enable-cache: true
 
+      # Builds the Fulcrum risk-engine extension: MSVC on Windows, GCC on Linux.
       - name: Install (locked)
         run: uv sync --locked
+
+      - name: Build and import the wheel
+        shell: bash
+        run: |
+          uv build --wheel --out-dir dist
+          wheel="$PWD/$(ls dist/*.whl)"
+          cd "$RUNNER_TEMP"  # import the installed wheel, not the source tree
+          uv run --isolated --no-project --with "$wheel" python -c "from praxis import _fulcrum as f, risk; print(risk.__file__, f.FULCRUM_COMMIT)"
 
       - name: Lint
         run: uv run ruff check .

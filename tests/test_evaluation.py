@@ -115,3 +115,33 @@ def test_pbo_refuses_a_sample_that_does_not_split_evenly() -> None:
     rows = [[0.01 * i, -0.01 * i] for i in range(17)]
     with pytest.raises(ValueError, match="equal blocks"):
         pbo(rows, 8)
+
+
+def test_code_version_marks_uncommitted_code(tmp_path: Path) -> None:
+    import subprocess
+
+    from praxis.evaluation.version import code_version
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "t@example.com")
+    git("config", "user.name", "t")
+    (tmp_path / "praxis").mkdir()
+    (tmp_path / "praxis" / "a.py").write_text("x = 1\n")
+    (tmp_path / "notes.md").write_text("n\n")
+    git("add", ".")
+    git("commit", "-q", "-m", "c")
+    head = code_version(tmp_path)
+    assert "+" not in head
+    assert len(head) == 40
+    (tmp_path / "notes.md").write_text("changed, but not code\n")
+    assert code_version(tmp_path) == head
+    (tmp_path / "praxis" / "a.py").write_text("x = 2\n")
+    edited = code_version(tmp_path)
+    assert edited.startswith(head + "+dirty.")
+    (tmp_path / "praxis" / "b.py").write_text("y = 1\n")
+    assert code_version(tmp_path) not in (head, edited)
+    (tmp_path / "praxis" / "b.py").unlink()
+    assert code_version(tmp_path) == edited

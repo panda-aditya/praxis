@@ -9,18 +9,21 @@ HTTP goes through an injectable ``fetch`` function, so tests run without the net
 
 from __future__ import annotations
 
+import http.client
 import json
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable, Sequence
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as clock
 from typing import Any
 
 from praxis import calendar
 from praxis.config import AlpacaKeys
 from praxis.store.prices import Bar, CorporateAction
+from praxis.timeutil import require_utc, utc_now
 
 DATA_URL = "https://data.alpaca.markets"
 NEW_YORK = calendar.NEW_YORK
@@ -32,7 +35,8 @@ class AlpacaError(RuntimeError):
 
 
 def http_fetch(keys: AlpacaKeys, *, retries: int = 5, pause: float = 1.0) -> Fetch:
-    """A fetch function that signs requests and retries rate limits and server errors."""
+    """A fetch function that signs requests and retries rate limits, server errors and
+    dropped connections."""
     headers = {
         "APCA-API-KEY-ID": keys.key_id,
         "APCA-API-SECRET-KEY": keys.secret,
@@ -55,14 +59,27 @@ def http_fetch(keys: AlpacaKeys, *, retries: int = 5, pause: float = 1.0) -> Fet
                 # The body may explain the error; it never contains our keys.
                 detail = e.read().decode("utf-8", "replace")[:300]
                 raise AlpacaError(f"HTTP {e.code} for {path}: {detail}") from None
-            except urllib.error.URLError as e:
+            except (OSError, http.client.HTTPException) as e:
                 if attempt < retries:
                     time.sleep(pause * 2**attempt)
                     continue
-                raise AlpacaError(f"network error for {path}: {e.reason}") from None
+                raise AlpacaError(f"network error for {path}: {e!r}") from None
         raise AlpacaError(f"gave up on {path}")  # pragma: no cover
 
     return fetch
+
+
+# The free market-data plan refuses SIP data from the last 15 minutes.
+RECENT_DATA_DELAY = timedelta(minutes=20)
+
+
+def end_param(end: date, now: datetime) -> str:
+    """The request's end time: the end of ``end`` in New York, but never later than
+    ``RECENT_DATA_DELAY`` before ``now``. A bare date would mean the end of that day, which
+    can still be ahead of the current time."""
+    day_end = datetime.combine(end, clock(23, 59, 59), NEW_YORK).astimezone(UTC)
+    t = min(day_end, require_utc(now) - RECENT_DATA_DELAY)
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class AlpacaData:
@@ -88,7 +105,7 @@ class AlpacaData:
             "symbols": ",".join(symbols),
             "timeframe": "1Day",
             "start": start.isoformat(),
-            "end": end.isoformat(),
+            "end": end_param(end, utc_now()),
             "adjustment": "raw",
             "feed": self.feed,
             "limit": "10000",

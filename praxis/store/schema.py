@@ -98,7 +98,7 @@ MIGRATIONS: tuple[str, ...] = (
 
 def connect(path: Path | str) -> sqlite3.Connection:
     """Open (creating if needed) a store and bring its schema up to date."""
-    conn = sqlite3.connect(str(path))
+    conn = sqlite3.connect(str(path), timeout=60)
     conn.execute("PRAGMA foreign_keys = ON")
     migrate(conn)
     return conn

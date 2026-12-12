@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import http.client
 import io
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import UTC, date, datetime
 from email.message import Message
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -179,7 +181,7 @@ def test_ingest_falls_back_to_the_later_ticker_before_the_rename() -> None:
     assert stats["fallback"] == 1
     # The fallback request stops the day before the rename.
     fallback = [p for path, p in fetch.calls if p["symbols"] == "META" and "timeframe" in p]
-    assert fallback[0]["end"] == "2024-01-09"
+    assert fallback[0]["end"] == "2024-01-10T04:59:59Z"  # end of 9 January in New York
 
 
 # --- coverage -------------------------------------------------------------------------
@@ -231,3 +233,48 @@ def test_dotenv_loads_without_overriding_and_keys_never_print(
     assert keys.key_id == "from-env"
     assert keys.secret == "s3cret"
     assert "s3cret" not in repr(keys)
+
+
+def test_the_bar_request_never_asks_for_the_last_minutes() -> None:
+    from datetime import UTC, datetime
+
+    from praxis.ingest.alpaca_bars import end_param
+
+    friday_evening = datetime(2026, 12, 12, 3, 40, tzinfo=UTC)  # 22:40 in New York
+    assert end_param(date(2026, 12, 11), friday_evening) == "2026-12-12T03:20:00Z"
+    assert end_param(date(2026, 12, 10), friday_evening) == "2026-12-11T04:59:59Z"
+
+
+@pytest.mark.parametrize(
+    "drop",
+    [
+        http.client.RemoteDisconnected("closed"),
+        http.client.IncompleteRead(b"partial"),
+        TimeoutError("slow"),
+    ],
+)
+def test_both_fetchers_retry_a_dropped_connection(
+    monkeypatch: pytest.MonkeyPatch, drop: Exception
+) -> None:
+    from praxis.config import AlpacaKeys
+    from praxis.ingest import alpaca_bars, sec_facts
+
+    class Response(io.BytesIO):
+        headers: ClassVar[dict[str, str]] = {}
+
+        def __enter__(self) -> Response:
+            return self
+
+    calls: list[str] = []
+
+    def urlopen(req: object, timeout: float) -> Response:
+        calls.append("x")
+        if len(calls) % 2:
+            raise drop
+        return Response(b'{"ok": 1}')
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    assert alpaca_bars.http_fetch(AlpacaKeys("k", "s"))("/x", {}) == {"ok": 1}
+    assert sec_facts.http_fetch("ua", min_interval=0)("https://x") == b'{"ok": 1}'
+    assert len(calls) == 4

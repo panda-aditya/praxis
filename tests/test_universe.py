@@ -7,6 +7,7 @@ import pytest
 from praxis import calendar
 from praxis.universe import (
     UNIVERSE_START,
+    CikMap,
     Constituent,
     Event,
     MembershipError,
@@ -263,3 +264,12 @@ def test_cik_map_is_by_ticker_and_date() -> None:
     assert m.cik("GOOGL", date(2015, 10, 4)) == "3"
     assert m.cik("GOOGL", date(2015, 10, 5)) == "4"
     assert m.ciks() == {"1", "2", "3", "4"}
+
+
+def test_every_member_maps_to_one_sec_registrant() -> None:
+    universe, ciks = Universe.load(), CikMap.load()
+    no_sec = {"FRC", "SBNY"}  # banks that filed with the FDIC
+    days = calendar.sessions(UNIVERSE_START, universe.anchor_date)
+    for d in days[::23]:
+        missing = {t for t in universe.members(d) if ciks.cik(t, d) is None}
+        assert missing <= no_sec, (d, sorted(missing))
