@@ -38,6 +38,11 @@ def main() -> None:
     ap.add_argument("--end", type=date.fromisoformat, default=date(2025, 12, 31))
     ap.add_argument("--schedule", choices=["daily", "weekly", "monthly"], default="monthly")
     ap.add_argument("--out", type=Path, default=REPO / "reports" / "portfolio.md")
+    ap.add_argument(
+        "--correcting",
+        help="the reason for running an already-registered configuration again; it is "
+        "then recorded as a correction of its trial",
+    )
     args = ap.parse_args()
 
     t0 = time.perf_counter()
@@ -66,7 +71,9 @@ def main() -> None:
         "band_bps": config.band_bps,
     }
     first = performance(result)
-    registry.record(strategy.name, trial_config, first.metrics(), code_version=version)
+    registry.record_run(
+        strategy.name, trial_config, first.metrics(), version, correcting=args.correcting
+    )
     perf = performance(result, registry.distinct_configs(), registry.sharpe_variance())
     attr, periods = attribution(strategy.decisions, market, universe)
     args.out.parent.mkdir(parents=True, exist_ok=True)

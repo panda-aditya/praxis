@@ -273,3 +273,24 @@ def test_every_member_maps_to_one_sec_registrant() -> None:
     for d in days[::23]:
         missing = {t for t in universe.members(d) if ciks.cik(t, d) is None}
         assert missing <= no_sec, (d, sorted(missing))
+
+
+def test_ticker_history_stops_where_an_earlier_company_left_the_ticker() -> None:
+    anchor = [Constituent("TT", "Trane", "1"), Constituent("IR", "Ingersoll Rand", "2")]
+    events = [
+        Event(date(2020, 3, 2), "rename", "IR", "TT", "", "t", ""),
+        Event(date(2020, 3, 3), "add", "IR", "", "", "t", ""),
+    ]
+    u = Universe(anchor, date(2020, 12, 31), events)
+    lo, hi = date(2019, 1, 2), date(2020, 6, 30)
+    # The new Ingersoll Rand's history under IR starts the day the old one left it.
+    assert u.ticker_history("IR", lo, hi, hi) == [("IR", date(2020, 3, 2), hi)]
+    # Trane's runs back through IR.
+    assert u.ticker_history("TT", lo, hi, hi) == [
+        ("IR", lo, date(2020, 3, 1)),
+        ("TT", date(2020, 3, 2), hi),
+    ]
+    # Before the change is known, IR is still the old company, with its full history.
+    assert u.ticker_history("IR", lo, date(2020, 2, 28), date(2020, 2, 28)) == [
+        ("IR", lo, date(2020, 2, 28))
+    ]

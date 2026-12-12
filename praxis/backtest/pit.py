@@ -9,19 +9,23 @@ decision time (a session's close), and every read goes through the guard:
 
 The stores already filter by ``available_at``; the guard is the second line of defence,
 and the reason a deliberately leaky strategy fails loudly instead of quietly winning.
+
+Price history follows the company, not the ticker: over a ticker change known by the
+decision, earlier sessions come from the earlier ticker (whose own later history, if the
+ticker passed to another security, is never mixed in), joined raw and adjusted once.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Protocol, TypeVar
 
 from praxis import calendar
 from praxis.fundamentals import CompanyFacts, Snapshot
 from praxis.sectors import SectorHistory
-from praxis.store.prices import Adjustment, Bar, CorporateAction
+from praxis.store.prices import Adjustment, Bar, CorporateAction, adjust
 from praxis.timeutil import require_utc
 from praxis.universe import CikMap, Universe
 
@@ -123,13 +127,53 @@ class PointInTime:
     ) -> list[Bar]:
         end = end or self.session
         self.guard.request(end, self.session)
-        rows = self.guard.rows(
-            self._prices.bars(symbol, start, end, self.decision_time, adjustment)
-        )
+        pieces = self._universe.ticker_history(symbol, start, end, self.session)
+        if len(pieces) == 1 and pieces[0][0] == symbol and pieces[0][1] <= start:
+            found = self._prices.bars(symbol, start, end, self.decision_time, adjustment)
+        else:
+            found = self._across_renames(symbol, start, end, adjustment)
+        rows = self.guard.rows(found)
         return [
             replace(b, volume=None, vwap=None, trade_count=None) if b.session == self.session else b
             for b in rows
         ]
+
+    def _across_renames(
+        self, symbol: str, start: date, end: date, adjustment: Adjustment
+    ) -> list[Bar]:
+        t = self.decision_time
+        # Every ticker the stock has had up to the decision, each with its own dates: its
+        # actions in that span adjust the whole joined history, and dividends need the
+        # close before them, which may fall before ``start`` or under an earlier ticker.
+        chain = self._universe.ticker_history(symbol, date.min, self.session, self.session)
+        raw = [
+            replace(b, symbol=symbol)
+            for ticker, lo, hi in chain
+            if lo <= end and hi >= start
+            for b in self._prices.bars(ticker, max(lo, start), min(hi, end), t, "raw")
+        ]
+        if adjustment == "raw" or not raw:
+            return raw
+        # An earlier ticker's actions run through the day of the change: one filed under
+        # the old ticker on that day (a spin-off on the day of a new name) is this stock's.
+        upto = [chain[k + 1][1] if k + 1 < len(chain) else hi for k, (_, _, hi) in enumerate(chain)]
+        actions = [
+            replace(a, symbol=symbol)
+            for (ticker, lo, _), last in zip(chain, upto, strict=True)
+            for a in self._prices.actions(ticker, t)
+            if lo <= a.ex_date <= last and (adjustment == "total" or a.kind == "split")
+        ]
+
+        def close_before(ex: date) -> float | None:
+            for ticker, lo, hi in reversed(chain):
+                if lo < ex:
+                    last = min(hi, ex - timedelta(days=1))
+                    found = self._prices.bars(ticker, max(lo, ex - timedelta(days=15)), last,
+                                              t, "raw")  # fmt: skip
+                    return found[-1].close if found else None
+            return None
+
+        return adjust(raw, actions, close_before)
 
     def history(self, symbol: str, sessions: int, adjustment: Adjustment = "split") -> list[Bar]:
         """The last ``sessions`` bars up to and including the decision session."""

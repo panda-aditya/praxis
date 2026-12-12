@@ -177,7 +177,8 @@ def run(
         # 1. Open: ticker changes, then corporate actions (all of a symbol's actions for the
         #    day together, splits before dividends), then borrow for the nights since the
         #    last close.
-        for old, new in universe.renames_on(d):
+        renamed = dict(universe.renames_on(d))
+        for old, new in renamed.items():
             if old in shares or any(o.symbol == old for o in pending):
                 result.events.append(Event(d, old, "renamed", new))
             if old in shares:
@@ -189,7 +190,9 @@ def run(
             pending = [replace(o, symbol=new) if o.symbol == old else o for o in pending]
         by_symbol: dict[str, list[CorporateAction]] = defaultdict(list)
         for a in market.actions_on(d):
-            by_symbol[a.symbol].append(a)
+            # An action filed under the old ticker on the day of a ticker change (a
+            # spin-off on the day the parent takes its new name) is the holding's action.
+            by_symbol[renamed.get(a.symbol, a.symbol)].append(a)
         for sym in sorted(by_symbol):
             acts = by_symbol[sym]
             held = shares.get(sym)

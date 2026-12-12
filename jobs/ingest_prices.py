@@ -8,10 +8,13 @@ Usage:
 Needs APCA_API_KEY_ID and APCA_API_SECRET_KEY (environment or .env). Paper-trading keys
 work for market data. Re-running is safe: rows are keyed by symbol and session.
 
-Each point-in-time ticker is requested under its own name. If the source has nothing for
-it (some sources file history under a company's later ticker), the job retries with the
-ticker the stock was later renamed to, and keeps only the sessions before that rename,
-stored under the point-in-time ticker.
+Each point-in-time ticker is requested under its own name, as it traded on each date. If
+the source has nothing for it, the job retries with the ticker the stock was later renamed
+to, read as the security that held that ticker on the rename date (so through its earlier
+tickers), and keeps only the sessions before that rename, stored under the point-in-time
+ticker. Corporate actions are filed under the ticker at the time, so they always come
+from the point-in-time ticker itself, with the audited corrections in
+``praxis/data/action_corrections.csv`` applied. Spin-offs that could not be valued are listed.
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ sys.path.insert(0, str(REPO))
 
 from praxis import calendar  # noqa: E402
 from praxis.config import MissingSettingError, alpaca_keys  # noqa: E402
+from praxis.ingest import corrections  # noqa: E402
 from praxis.ingest.alpaca_bars import AlpacaData, http_fetch  # noqa: E402
 from praxis.store.coverage import price_coverage  # noqa: E402
 from praxis.store.prices import Bar, CorporateAction, PriceStore, bar_problem  # noqa: E402
@@ -62,6 +66,8 @@ def ingest(
 ) -> dict[str, int]:
     stats = {"bars": 0, "actions": 0, "rejected": 0, "fallback": 0, "empty": 0}
     now = utc_now()
+    fixes = corrections.load()
+    store.remove_actions(corrections.dropped_ids(fixes))
 
     def keep(bars: list[Bar]) -> list[Bar]:
         good = [b for b in bars if bar_problem(b) is None]
@@ -81,7 +87,7 @@ def ingest(
                 renamed = rename_after(universe, t, start)
                 if renamed is not None:
                     cut, later = renamed
-                    alt = source.daily_bars([later], start, cut - timedelta(days=1))
+                    alt = source.daily_bars([later], start, cut - timedelta(days=1), mapped_on=cut)
                     bars = keep(
                         [
                             replace(b, symbol=t, source=f"{b.source}:{later}")
@@ -89,15 +95,14 @@ def ingest(
                             if b.session < cut  # never trust the source to honour `end`
                         ]
                     )
-                    alt_acts = source.corporate_actions([later], start, cut - timedelta(days=1))
-                    acts += [
-                        replace(a, symbol=t, id=f"{a.id}:{t}") for a in alt_acts if a.ex_date < cut
-                    ]
+                    # No actions are taken from the later ticker: actions are filed under
+                    # the ticker at the time, so the old ticker's own are already in `acts`.
                     if bars:
                         stats["fallback"] += 1
             if not bars:
                 stats["empty"] += 1
             stats["bars"] += store.write_bars(bars, now)
+        acts = corrections.apply(acts, fixes, source, chunk, start, end)
         stats["actions"] += store.write_actions(_dedupe(acts), now)
         print(f"  {min(i + batch, len(tickers))}/{len(tickers)} tickers", flush=True)
     return stats
@@ -141,6 +146,9 @@ def main() -> None:
             f"{stats['fallback']} tickers filled from a later ticker, {stats['empty']} with "
             f"no bars, {stats['rejected']} bars rejected, {len(source.skipped)} skipped"
         )
+        for line in source.skipped:
+            if line.startswith("spin-off"):
+                print(f"  not recorded: {line}")
 
     print(price_coverage(universe, store, args.report_start, end).render())
 

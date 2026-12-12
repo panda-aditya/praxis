@@ -1,6 +1,21 @@
 """Daily bars and corporate actions from Alpaca's market data API.
 
-Bars are requested unadjusted (``adjustment=raw``); Praxis adjusts on read. A daily bar is
+Bars are requested unadjusted (``adjustment=raw``); Praxis adjusts on read. They are also
+requested with ``asof=-``, which turns off the API's symbol mapping: by default a ticker is
+read as the security that holds it today, so the history of a ticker that later passed to
+another company (or a member's ticker that was later reused) comes back as the wrong
+security's prices. With mapping off, each date gives what traded under that ticker then.
+
+Corporate actions are splits, cash dividends and spin-offs. A spin-off is recorded as a cash
+distribution: the value of the new company's shares that one parent share receives, at the new
+company's opening price on the ex-date (the same moment the action becomes known), which is
+what selling the distributed shares at that open would raise. A spin-off whose new company
+has no bar on the ex-date is not recorded and is listed in ``skipped``. The API can return
+one dividend once per security that ever used the ticker; repeats of the same payment (same
+amount, type and dates) are kept once, while genuinely separate payments on one ex-date (a
+regular and a variable dividend) are both kept.
+
+A daily bar is
 stamped at midnight New York time and becomes knowable at that session's close. Corporate
 actions become knowable at the open of their ex-date (the API gives no declaration date).
 
@@ -86,7 +101,7 @@ class AlpacaData:
     def __init__(self, fetch: Fetch, *, feed: str = "sip"):
         self._fetch = fetch
         self.feed = feed
-        self.skipped: list[str] = []  # bars that could not be placed on a session
+        self.skipped: list[str] = []  # bars, and spin-offs, that could not be placed
 
     def _pages(self, path: str, params: dict[str, str]) -> Iterable[dict[str, Any]]:
         params = dict(params)
@@ -98,8 +113,15 @@ class AlpacaData:
                 return
             params["page_token"] = token
 
-    def daily_bars(self, symbols: Sequence[str], start: date, end: date) -> dict[str, list[Bar]]:
-        """Raw daily bars for ``symbols`` over ``start..end`` (inclusive)."""
+    def daily_bars(
+        self, symbols: Sequence[str], start: date, end: date, *, mapped_on: date | None = None
+    ) -> dict[str, list[Bar]]:
+        """Raw daily bars for ``symbols`` over ``start..end`` (inclusive).
+
+        By default each ticker is read as it traded on each date. ``mapped_on`` instead reads
+        each ticker as the security that held it on that date, through any earlier tickers
+        that security had (used to recover a company's history from its later ticker).
+        """
         out: dict[str, list[Bar]] = {s: [] for s in symbols}
         params = {
             "symbols": ",".join(symbols),
@@ -107,6 +129,9 @@ class AlpacaData:
             "start": start.isoformat(),
             "end": end_param(end, utc_now()),
             "adjustment": "raw",
+            # Never today's holder of the ticker: either the ticker as it traded on each
+            # date, or the security that held it on a chosen date.
+            "asof": "-" if mapped_on is None else mapped_on.isoformat(),
             "feed": self.feed,
             "limit": "10000",
             "sort": "asc",
@@ -127,18 +152,75 @@ class AlpacaData:
     ) -> list[CorporateAction]:
         params = {
             "symbols": ",".join(symbols),
-            "types": "forward_split,reverse_split,cash_dividend",
+            "types": "forward_split,reverse_split,cash_dividend,spin_off",
             "start": start.isoformat(),
             "end": end.isoformat(),
             "limit": "1000",
         }
         out: list[CorporateAction] = []
+        dividends: list[dict[str, Any]] = []
+        spin_offs: list[dict[str, Any]] = []
         for page in self._pages("/v1/corporate-actions", params):
             groups = page.get("corporate_actions") or {}
             for key in ("forward_splits", "reverse_splits"):
                 out.extend(parse_split(r) for r in groups.get(key) or [])
-            out.extend(parse_dividend(r) for r in groups.get("cash_dividends") or [])
+            dividends.extend(groups.get("cash_dividends") or [])
+            spin_offs.extend(groups.get("spin_offs") or [])
+        out.extend(parse_dividend(r) for r in distinct_dividends(dividends))
+        for r in {str(x["id"]): x for x in spin_offs}.values():
+            action = self._spin_off(r)
+            if action is not None:
+                out.append(action)
         return out
+
+    def _spin_off(self, r: dict[str, Any]) -> CorporateAction | None:
+        old_rate, new_rate = float(r["source_rate"]), float(r["new_rate"])
+        if old_rate <= 0 or new_rate <= 0:
+            raise AlpacaError(f"bad spin-off rates {r}")
+        return self.spin_off(
+            f"alpaca:{r['id']}",
+            str(r["source_symbol"]),
+            str(r["new_symbol"]).removesuffix(".WI"),
+            new_rate / old_rate,
+            date.fromisoformat(str(r["ex_date"])),
+            record_date=_opt_date(r.get("record_date")),
+            payable_date=_opt_date(r.get("payable_date")),
+        )
+
+    def spin_off(
+        self,
+        ident: str,
+        parent: str,
+        new: str,
+        ratio: float,
+        ex: date,
+        *,
+        origin: str = "alpaca",
+        record_date: date | None = None,
+        payable_date: date | None = None,
+    ) -> CorporateAction | None:
+        """A spin-off as a cash distribution per ``parent`` share: ``ratio`` shares of
+        ``new`` at its open on the ex-date. None, and listed in ``skipped``, if ``new`` has
+        no bar on the ex-date."""
+        session = calendar.session_on_or_after(ex)
+        bars = self.daily_bars([new], session, session).get(new, [])
+        first = next((b for b in bars if b.session == session), None)
+        if first is None:
+            # Valuing it at a later open would use a price not yet known at the ex-date.
+            self.skipped.append(f"spin-off {parent} {ex} -> {new}: no {new} bar on {session}")
+            return None
+        return CorporateAction(
+            id=ident,
+            symbol=parent,
+            kind="cash_dividend",
+            ex_date=ex,
+            ratio=None,
+            cash=ratio * first.open,
+            record_date=record_date,
+            payable_date=payable_date,
+            source=f"{origin}:spin_off:{new}:{ratio:g}x{first.open:g}",
+            available_at=_known_from(ex),
+        )
 
 
 def session_of(timestamp: str) -> date:
@@ -191,6 +273,18 @@ def parse_split(r: dict[str, Any]) -> CorporateAction:
         source="alpaca",
         available_at=_known_from(ex),
     )
+
+
+def distinct_dividends(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One record per payment: the API repeats a payment once for each security (CUSIP)
+    that has used the ticker, identical in amount, type and dates. Separate payments on
+    one ex-date differ in amount or type and are all kept. Ties keep the smallest id."""
+    kept: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for r in sorted(rows, key=lambda x: str(x["id"])):
+        key = (r["symbol"], r["ex_date"], float(r["rate"]), bool(r.get("special")),
+               r.get("record_date"), r.get("payable_date"))  # fmt: skip
+        kept.setdefault(key, r)
+    return list(kept.values())
 
 
 def parse_dividend(r: dict[str, Any]) -> CorporateAction:

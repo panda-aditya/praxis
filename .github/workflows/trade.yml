@@ -60,12 +60,14 @@ jobs:
       - name: Install (locked)
         run: uv sync --locked
 
+      # v2: stores built before bars were requested by ticker-at-the-time held other
+      # securities' prices under reused tickers, and must not be restored.
       - name: Restore the data store
         uses: actions/cache/restore@v4
         with:
           path: data/praxis.sqlite
-          key: praxis-data-v1-${{ github.run_id }}
-          restore-keys: praxis-data-v1-
+          key: praxis-data-v2-${{ github.run_id }}
+          restore-keys: praxis-data-v2-
 
       - name: Ingest prices
         run: |
@@ -81,7 +83,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: data/praxis.sqlite
-          key: praxis-data-v1-${{ github.run_id }}
+          key: praxis-data-v2-${{ github.run_id }}
 
       - name: Run the day
         run: |

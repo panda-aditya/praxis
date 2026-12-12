@@ -29,7 +29,7 @@ Adjustment = Literal["raw", "split", "total"]
 ActionKind = Literal["split", "cash_dividend"]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Bar:
     symbol: str
     session: date
@@ -44,7 +44,7 @@ class Bar:
     available_at: datetime
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class CorporateAction:
     id: str
     symbol: str
@@ -68,6 +68,9 @@ class CorporateAction:
 class PriceStore:
     def __init__(self, conn: sqlite3.Connection):
         self.conn = conn
+        # Every symbol's bars carry the same few thousand sessions, close times and
+        # source names; one shared object per distinct value keeps a full load small.
+        self._shared: dict[str, object] = {}
 
     # --- writes ---------------------------------------------------------------------
 
@@ -125,6 +128,14 @@ class PriceStore:
             )
         return len(rows)
 
+    def remove_actions(self, ids: Iterable[str]) -> int:
+        """Delete vendor records found to be wrong (see ``praxis.ingest.corrections``)."""
+        with self.conn:
+            cur = self.conn.executemany(
+                "DELETE FROM corporate_actions WHERE id = ?", [(i,) for i in sorted(ids)]
+            )
+        return cur.rowcount
+
     # --- reads ----------------------------------------------------------------------
 
     def bars(
@@ -141,7 +152,7 @@ class PriceStore:
             "AND available_at <= ? ORDER BY session",
             (symbol, start.isoformat(), end.isoformat(), to_iso(as_of)),
         ).fetchall()
-        raw = [_bar(r) for r in rows]
+        raw = [_bar(r, self._shared) for r in rows]
         if adjustment == "raw" or not raw:
             return raw
         actions = self.actions(symbol, as_of)
@@ -175,7 +186,7 @@ class PriceStore:
             "ORDER BY session DESC LIMIT 1",
             (symbol, session.isoformat(), to_iso(as_of)),
         ).fetchone()
-        return _bar(row) if row else None
+        return _bar(row, self._shared) if row else None
 
     def sessions_with_bars(self, symbol: str) -> set[date]:
         rows = self.conn.execute("SELECT session FROM bars WHERE symbol = ?", (symbol,))
@@ -287,10 +298,15 @@ def apply_actions_to_holding(
     return shares, cash
 
 
-def _bar(r: tuple[object, ...]) -> Bar:
+def _bar(r: tuple[object, ...], shared: dict[str, object]) -> Bar:
+    symbol, session, source, available = str(r[0]), str(r[1]), str(r[9]), str(r[10])
+    if session not in shared:
+        shared[session] = date.fromisoformat(session)
+    if available not in shared:
+        shared[available] = from_iso(available)
     return Bar(
-        symbol=str(r[0]),
-        session=date.fromisoformat(str(r[1])),
+        symbol=shared.setdefault(symbol, symbol),  # type: ignore[arg-type]
+        session=shared[session],  # type: ignore[arg-type]
         open=float(r[2]),  # type: ignore[arg-type]
         high=float(r[3]),  # type: ignore[arg-type]
         low=float(r[4]),  # type: ignore[arg-type]
@@ -298,8 +314,8 @@ def _bar(r: tuple[object, ...]) -> Bar:
         volume=float(r[6]),  # type: ignore[arg-type]
         vwap=float(r[7]) if r[7] is not None else None,  # type: ignore[arg-type]
         trade_count=int(r[8]) if r[8] is not None else None,  # type: ignore[call-overload]
-        source=str(r[9]),
-        available_at=from_iso(str(r[10])),
+        source=shared.setdefault(source, source),  # type: ignore[arg-type]
+        available_at=shared[available],  # type: ignore[arg-type]
     )
 
 

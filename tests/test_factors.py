@@ -217,6 +217,11 @@ def test_quantile_returns_and_summary() -> None:
     assert s.periods == 3
     assert s.hit_rate == 1.0
     assert s.mean_rank_ic == pytest.approx((1 + 1 + rank_ic(scores, noisy)) / 3)  # type: ignore[operator]
+    # Spreads by hand: 0.085 - 0.005 twice, then 0.085 - 0.010 for the noisy month.
+    mean = (0.08 + 0.08 + 0.075) / 3
+    sd = math.sqrt(((0.08 - mean) ** 2 * 2 + (0.075 - mean) ** 2) / 2)
+    assert s.spread == pytest.approx(mean)
+    assert s.spread_daily_sharpe == pytest.approx(mean / sd / math.sqrt(21))
     assert decay({d1: scores}, {1: {d1: rets}, 3: {}}) == {1: pytest.approx(1.0), 3: None}
 
 

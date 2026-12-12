@@ -70,6 +70,13 @@ def performance(result: Result, trials: int = 1, sharpe_variance: float = 0.0) -
     years = len(rets) / DAYS_PER_YEAR
     skew, kurt = skewness(rets), kurtosis(rets)
     trials = max(trials, 1)
+    if trials > 1 and sharpe_variance <= 0.0:
+        # With no spread of Sharpes across the trials, the deflation would assume luck
+        # cannot raise the best one at all, and report an undeflated figure as deflated.
+        raise ValueError(
+            f"a deflated Sharpe over {trials} trials needs the variance of their Sharpes; "
+            "got none (do the registered trials record a comparable daily 'sharpe'?)"
+        )
     return Performance(
         start=result.days[0].session.isoformat(),
         end=result.days[-1].session.isoformat(),

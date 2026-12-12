@@ -193,6 +193,10 @@ def test_the_factor_portfolio_runs_end_to_end_and_is_reproducible() -> None:
 
     perf = performance(result, trials=3, sharpe_variance=0.0004)
     assert perf.trials == 3
+    # Several trials with no spread of Sharpes would deflate nothing: refused, not reported.
+    with pytest.raises(ValueError, match="variance of their Sharpes"):
+        performance(result, trials=3, sharpe_variance=0.0)
+    assert performance(result).trials == 1
     assert 0.0 <= perf.deflated_sharpe <= 1.0
     assert perf.annual_turnover > 0
     attr, periods = attribution(strategy.decisions, market, universe)

@@ -25,7 +25,7 @@ AcceptanceSource = Literal["edgar", "filed_date"]
 _LATEST_SAME_DAY_ACCEPTANCE = time(17, 30)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Filing:
     accn: str
     cik: str
@@ -41,7 +41,7 @@ class Filing:
         return calendar.first_close_after(self.accepted_at)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Fact:
     namespace: str
     tag: str
@@ -139,20 +139,39 @@ class FactStore:
             sql += " AND available_at <= ?"
             args = (cik, to_iso(as_of))
         rows = self.conn.execute(sql + " ORDER BY available_at, accn, tag", args).fetchall()
+        # A company's facts repeat the same few tags, units, filings and dates thousands of
+        # times; sharing one object per distinct value keeps a full in-memory load small.
+        texts: dict[str, str] = {}
+        days: dict[str, date] = {}
+        moments: dict[str, datetime] = {}
+
+        def text(x: str) -> str:
+            return texts.setdefault(x, x)
+
+        def day(x: str) -> date:
+            if x not in days:
+                days[x] = date.fromisoformat(x)
+            return days[x]
+
+        def moment(x: str) -> datetime:
+            if x not in moments:
+                moments[x] = from_iso(x)
+            return moments[x]
+
         return [
             Fact(
-                namespace=r[0],
-                tag=r[1],
-                unit=r[2],
-                start=date.fromisoformat(r[3]) if r[3] else None,
-                end=date.fromisoformat(r[4]),
+                namespace=text(r[0]),
+                tag=text(r[1]),
+                unit=text(r[2]),
+                start=day(r[3]) if r[3] else None,
+                end=day(r[4]),
                 val=float(r[5]),
                 fy=r[6],
-                fp=r[7],
-                form=r[8],
-                filed=date.fromisoformat(r[9]),
-                accn=r[10],
-                available_at=from_iso(r[11]),
+                fp=None if r[7] is None else text(r[7]),
+                form=text(r[8]),
+                filed=day(r[9]),
+                accn=text(r[10]),
+                available_at=moment(r[11]),
             )
             for r in rows
         ]

@@ -49,6 +49,23 @@ def test_walk_forward_purges_labels_reaching_into_the_test_block() -> None:
     assert first.train == tuple(range(17))  # samples 17..19 have labels past sample 20
 
 
+def test_a_rerun_is_a_correction_with_a_reason(tmp_path: Path) -> None:
+    reg = Registry(tmp_path / "trials.jsonl")
+    first = reg.record_run("mom", {"lookback": 252}, {"sharpe": 0.05})
+    assert first.corrects is None
+    with pytest.raises(RegistryError, match="already trial 1"):
+        reg.record_run("mom", {"lookback": 252}, {"sharpe": 0.07})
+    fixed = reg.record_run("mom", {"lookback": 252}, {"sharpe": 0.01}, correcting="bad prices")
+    assert (fixed.corrects, fixed.note) == (1, "bad prices")
+    # A second correction replaces the first one, which is what now stands.
+    again = reg.record_run("mom", {"lookback": 252}, {"sharpe": 0.02}, correcting="fix 2")
+    assert again.corrects == fixed.seq
+    reread = Registry(tmp_path / "trials.jsonl")
+    assert [t.seq for t in reread.current()] == [again.seq]
+    assert reread.distinct_configs() == 1
+    assert len(reread.trials) == 3  # nothing is removed
+
+
 def test_registry_counts_configs_and_rejects_edits(tmp_path: Path) -> None:
     path = tmp_path / "trials.jsonl"
     reg = Registry(path)

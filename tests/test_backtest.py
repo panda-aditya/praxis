@@ -277,6 +277,19 @@ def test_a_rename_carries_the_holding_to_the_new_ticker() -> None:
     assert r.days[-1].long_value == pytest.approx(50 * 98.0)
 
 
+def test_an_action_under_the_old_ticker_on_the_rename_day_reaches_the_holding() -> None:
+    universe = Universe(
+        [Constituent("AA", "Alpha", "1")], date(2024, 12, 31),
+        [Event(WED, "rename", "A", "AA", "Alpha", "test", "")],
+    )  # fmt: skip
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 101, 102),
+            bar("AA", WED, 80, 81), bar("AA", THU, 80, 80)]  # fmt: skip
+    spin_off = dividend("A", WED, 22.0)  # filed under the parent's old ticker
+    cfg = Config(MON, THU, capital=10_000.0, costs=COSTS)
+    r = run(EnterThenHold({"A": 0.5}), MemoryPrices(bars, [spin_off]), universe, cfg)
+    assert r.days[2].dividends == pytest.approx(50 * 22.0)
+
+
 def test_the_view_hides_todays_volume_and_its_sources() -> None:
     pit = PointInTime(WED, UNIVERSE, MemoryPrices(A_BARS))
     bars = pit.bars("A", MON)
@@ -290,3 +303,49 @@ def test_the_view_shows_no_action_before_its_ex_date() -> None:
     early = replace(split("A", THU, 2.0), available_at=calendar.session_open(MON))
     pit = PointInTime(WED, UNIVERSE, MemoryPrices(A_BARS, [early]))
     assert pit.actions("A") == []
+
+
+def test_history_follows_the_company_across_a_ticker_change() -> None:
+    universe = Universe(
+        [Constituent("AA", "Alpha", "1")], date(2024, 12, 31),
+        [Event(WED, "rename", "A", "AA", "Alpha", "test", "")],
+    )  # fmt: skip
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 101, 102),
+            # Before the change, "AA" was another security's ticker: never mixed in.
+            bar("AA", MON, 1, 1), bar("AA", TUE, 1, 1),
+            bar("AA", WED, 103, 104), bar("AA", THU, 52, 52)]  # fmt: skip
+    actions = [
+        # Filed under the old ticker on the day of the change (a spin-off on the day of
+        # a new name): this stock's, priced off A's Tuesday close.
+        dividend("A", WED, 1.02),
+        split("AA", THU, 2.0),  # after the change: also scales A's earlier prices
+        dividend("A", THU, 5.0),  # "A" after the change is not this company
+        dividend("AA", TUE, 9.0),  # nor is "AA" before it
+    ]
+    prices = MemoryPrices(bars, actions)
+    pit = PointInTime(THU, universe, prices)
+    raw = pit.bars("AA", MON, THU, "raw")
+    assert [(b.symbol, b.close) for b in raw] == [("AA", 100), ("AA", 102), ("AA", 104), ("AA", 52)]
+    assert [b.close for b in pit.bars("AA", MON, THU, "split")] == [50, 51, 52, 52]
+    total = [b.close for b in pit.bars("AA", MON, THU, "total")]
+    assert total == pytest.approx([50 * 0.99, 51 * 0.99, 52, 52])
+    # The window can start after the change and still use it for adjustment.
+    assert [b.close for b in pit.bars("AA", WED, THU, "split")] == [52, 52]
+    # On Tuesday the change is not yet known: "AA" is read as it traded then.
+    tuesday = PointInTime(TUE, universe, prices)
+    assert [b.close for b in tuesday.bars("AA", MON, TUE, "raw")] == [1, 1]
+
+
+def test_history_of_a_reused_ticker_starts_when_the_earlier_company_left_it() -> None:
+    universe = Universe(
+        [Constituent("TT", "Trane", "1"), Constituent("IR", "Ingersoll Rand", "2")],
+        date(2024, 12, 31),
+        [Event(WED, "rename", "IR", "TT", "Trane", "test", ""),
+         Event(THU, "add", "IR", "", "Ingersoll Rand", "test", "")],
+    )  # fmt: skip
+    bars = [bar("IR", MON, 130, 130), bar("IR", TUE, 129, 129),  # the earlier company
+            bar("TT", WED, 100, 101), bar("IR", WED, 33, 33), bar("IR", THU, 32, 31)]  # fmt: skip
+    pit = PointInTime(THU, universe, MemoryPrices(bars, [dividend("IR", TUE, 1.0)]))
+    assert [b.close for b in pit.bars("IR", MON, THU, "total")] == [33, 31]
+    assert [b.close for b in pit.history("IR", 4)] == [33, 31]
+    assert [b.close for b in pit.bars("TT", MON, THU, "raw")] == [130, 129, 101]

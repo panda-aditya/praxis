@@ -260,6 +260,7 @@ date,action,ticker,new_ticker,name,source,note
 2016-04-18,add,ULTA,,Ulta Beauty,wikipedia,
 2016-04-25,remove,GME,,GameStop,wikipedia,
 2016-04-25,add,GPN,,Global Payments,wikipedia,
+2016-04-28,rename,MHFI,SPGI,S&P Global,alpaca,ticker change dated by the old ticker's last bar and the new one's first (Alpaca, by ticker at the time)
 2016-05-02,remove,ADT,,ADT,wikipedia,date from the snapshots; Wikipedia gives 2016-05-03
 2016-05-03,add,AYI,,Acuity Brands,wikipedia,
 2016-05-12,remove,SNDK,,SanDisk,wikipedia,date from the snapshots; Wikipedia gives 2016-05-13
@@ -338,6 +339,7 @@ date,action,ticker,new_ticker,name,source,note
 2017-07-26,add,MGM,,MGM Resorts International,wikipedia,
 2017-07-26,add,PKG,,Packaging Corporation of America,wikipedia,
 2017-07-26,add,RMD,,ResMed,wikipedia,
+2017-08-01,rename,TSO,ANDV,Andeavor,alpaca,ticker change dated by the old ticker's last bar and the new one's first (Alpaca, by ticker at the time)
 2017-08-07,add,BHF,,Brighthouse Financial,wikipedia,date from the snapshots; Wikipedia gives 2017-08-08
 2017-08-08,remove,AN,,AutoNation,wikipedia,
 2017-08-28,remove,WFM,,Whole Foods Market,wikipedia,date from the snapshots; Wikipedia gives 2017-08-29
@@ -350,11 +352,14 @@ date,action,ticker,new_ticker,name,source,note
 2017-09-18,add,CDNS,,Cadence Design Systems,wikipedia,
 2017-10-13,remove,LVLT,,Level 3 Communications,wikipedia,
 2017-10-13,add,NCLH,,Norwegian Cruise Line Holdings,wikipedia,
+2017-10-31,rename,COH,TPR,Tapestry,alpaca,ticker change dated by the old ticker's last bar and the new one's first (Alpaca, by ticker at the time)
 2017-11-15,remove,Q,,QuintilesIMS,wikipedia,
 2017-11-15,add,IQV,,IQVIA,wikipedia,
 2017-12-05,rename,DLPH,APTV,Aptiv,manual,Delphi Automotive renamed Aptiv after spinning off Delphi Technologies
 2017-12-29,remove,BCR,,CR Bard,wikipedia,date from the snapshots; Wikipedia gives 2018-01-03
 2018-01-03,add,HII,,Huntington Ingalls Industries,wikipedia,
+2018-02-27,rename,PCLN,BKNG,Booking Holdings,alpaca,ticker change dated by the old ticker's last bar and the new one's first (Alpaca, by ticker at the time)
+2018-02-28,rename,HCN,WELL,Welltower,alpaca,ticker change dated by the old ticker's last bar and the new one's first (Alpaca, by ticker at the time)
 2018-03-07,remove,SNI,,Scripps Networks Interactive,wikipedia,
 2018-03-07,add,IPGP,,IPG Photonics,wikipedia,
 2018-03-19,remove,CHK,,Chesapeake Energy,wikipedia,
@@ -363,8 +368,10 @@ date,action,ticker,new_ticker,name,source,note
 2018-03-19,add,NKTR,,Nektar Therapeutics,wikipedia,
 2018-03-19,add,SIVB,,SVB Financial Group,wikipedia,
 2018-03-19,add,TTWO,,Take-Two Interactive,wikipedia,
+2018-03-20,rename,CBG,CBRE,CBRE Group,alpaca,ticker change dated by the old ticker's last bar and the new one's first (Alpaca, by ticker at the time)
 2018-04-04,remove,CSRA,,CSRA,wikipedia,
 2018-04-04,add,MSCI,,MSCI,wikipedia,
+2018-05-24,rename,LUK,JEF,Jefferies Financial Group,alpaca,ticker change dated by the old ticker's last bar and the new one's first (Alpaca, by ticker at the time)
 2018-05-31,remove,WYN,,Wyndham Worldwide,wikipedia,
 2018-05-31,add,ABMD,,Abiomed,wikipedia,
 2018-06-05,remove,NAVI,,Navient,wikipedia,
@@ -462,15 +469,14 @@ date,action,ticker,new_ticker,name,source,note
 2020-01-28,remove,WCG,,WellCare,wikipedia,
 2020-01-28,add,PAYC,,Paycom,wikipedia,
 2020-03-03,remove,XEC,,Cimarex Energy,wikipedia,
-2020-03-03,rename,IR,TT,Trane Technologies,manual,"Ingersoll-Rand plc renamed Trane Technologies, and the IR ticker passed to the former Gardner Denver, added the same day"
+2020-03-02,rename,IR,TT,Trane Technologies,manual,"Ingersoll-Rand plc renamed Trane Technologies, and the IR ticker passed to the former Gardner Denver, added the next day; dated by TT's first bar (Alpaca), when IR already traded as the new company"
 2020-03-03,add,IR,,Ingersoll Rand,wikipedia,
+2020-04-01,rename,ARNC,HWM,Howmet Aerospace,manual,"Arconic Inc. renamed Howmet Aerospace after separating Arconic Corp., which took the ARNC ticker; recorded as a rename (same company), dated by HWM's first bar (Alpaca), as Wikipedia gives; the snapshots show a remove and an add on 2020-04-06"
 2020-04-03,rename,UTX,RTX,,fja05680,ticker change inferred from snapshots
 2020-04-03,add,CARR,,Carrier,wikipedia,
 2020-04-03,add,OTIS,,Otis Worldwide,wikipedia,
-2020-04-06,remove,ARNC,,Arconic,wikipedia,date from the snapshots; Wikipedia gives 2020-04-01
 2020-04-06,remove,M,,Macy's,wikipedia,
 2020-04-06,remove,RTN,,Raytheon Company,wikipedia,
-2020-04-06,add,HWM,,Howmet Aerospace,wikipedia,date from the snapshots; Wikipedia gives 2020-04-01
 2020-05-12,remove,AGN,,Allergan,wikipedia,
 2020-05-12,remove,CPRI,,Capri Holdings,wikipedia,
 2020-05-12,add,DPZ,,Domino's Pizza,wikipedia,

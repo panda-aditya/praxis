@@ -218,6 +218,37 @@ class Universe:
                 ticker = e.new_ticker
         return ticker
 
+    def ticker_history(
+        self, ticker: str, start: date, end: date, known_on: date
+    ) -> list[tuple[str, date, date]]:
+        """The tickers the stock known as ``ticker`` on ``known_on`` traded under over
+        ``start..end``, as (ticker, first date, last date), oldest first: earlier tickers
+        before each rename into ``ticker``. Only renames dated on or before ``known_on``
+        are followed, since later ones are not yet known.
+
+        History stops where an earlier company renamed away from a ticker (Ingersoll-Rand
+        became Trane Technologies and the IR ticker passed to the new Ingersoll Rand): what
+        traded under the ticker before that date was another company."""
+        pieces: list[tuple[str, date, date]] = []
+        current, hi = ticker, end
+        for e in sorted(self.events, key=lambda e: e.date, reverse=True):
+            if e.action != "rename" or e.date > known_on or e.date > hi:
+                continue
+            if e.ticker == current and e.new_ticker != current:
+                if e.date > start:
+                    pieces.append((current, e.date, hi))
+                    return pieces[::-1]
+                break
+            if e.new_ticker != current:
+                continue
+            if e.date <= start:
+                break
+            pieces.append((current, e.date, hi))
+            hi = e.date - dt.timedelta(days=1)
+            current = e.ticker
+        pieces.append((current, start, hi))
+        return pieces[::-1]
+
     def renames_on(self, on: date) -> list[tuple[str, str]]:
         """(old ticker, new ticker) for each ticker change that takes effect on ``on``."""
         return list(self._renames.get(on, ()))

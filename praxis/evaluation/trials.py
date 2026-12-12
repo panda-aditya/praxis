@@ -151,6 +151,40 @@ class Registry:
         self.trials.append(trial)
         return trial
 
+    def latest_for(self, config: Mapping[str, Any]) -> Trial | None:
+        """The trial that currently stands for this configuration, if it was ever tried."""
+        h = config_hash(config)
+        found = [t for t in self.current() if t.config_hash == h]
+        return found[-1] if found else None
+
+    def record_run(
+        self,
+        name: str,
+        config: Mapping[str, Any],
+        metrics: Mapping[str, float],
+        code_version: str = "",
+        correcting: str | None = None,
+        now: datetime | None = None,
+    ) -> Trial:
+        """Record a research run: a new trial for a new configuration, or, for one already
+        tried, a correction of the trial that stands for it, with the reason given.
+
+        Running a configuration again without saying why is refused, so a rerun can never
+        quietly replace a result or pass as a fresh idea.
+        """
+        with _locked(self.path):
+            self.trials = Registry(self.path).trials
+            before = self.latest_for(config)
+            if before is not None and not correcting:
+                raise RegistryError(
+                    f"{name}: this configuration is already trial {before.seq}; a rerun is "
+                    "recorded as a correction, with the reason for it"
+                )
+            corrects = None if before is None else before.seq
+            return self._record(
+                name, config, metrics, code_version, corrects, correcting or "", now
+            )
+
     def current(self) -> list[Trial]:
         """Trials as they stand after corrections: a corrected trial is replaced by the
         latest trial that corrects it."""

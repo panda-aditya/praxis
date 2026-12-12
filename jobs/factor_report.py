@@ -1,6 +1,7 @@
 """Write the factor research report (``reports/factors.md``) from the local store.
 
 Usage: python jobs/factor_report.py [--db data/praxis.sqlite] [--start 2017-01-01] [--end DATE]
+                                    [--correcting "why the factors are being measured again"]
 
 Needs prices (jobs/ingest_prices.py) and fundamentals (jobs/ingest_fundamentals.py).
 Every factor evaluated is recorded in the trial registry (``registry/trials.jsonl``).
@@ -34,6 +35,11 @@ def main() -> None:
     ap.add_argument("--start", type=date.fromisoformat, default=date(2017, 1, 1))
     ap.add_argument("--end", type=date.fromisoformat, default=date(2025, 12, 31))
     ap.add_argument("--out", type=Path, default=REPO / "reports" / "factors.md")
+    ap.add_argument(
+        "--correcting",
+        help="the reason for measuring already-registered factors again; each is then "
+        "recorded as a correction of its trial",
+    )
     args = ap.parse_args()
 
     t0 = time.perf_counter()
@@ -48,18 +54,27 @@ def main() -> None:
     args.out.write_text(result.render(), encoding="utf-8")
     version = code_version(REPO)
     registry = Registry(REPO / "registry" / "trials.jsonl")
+    runs = []
     for name, panel in result.scores.items():
         s = summarise(panel, result.forward[1])
         if s is None:
             continue
-        registry.record(
-            f"factor:{name}",
-            {"kind": "factor_ic", "factor": name, "start": str(args.start), "end": str(args.end),
-             "transform": "winsorise 1%, rank, FF12-demean, z", "horizon_months": 1},
-            {"mean_ic": s.mean_ic, "mean_rank_ic": s.mean_rank_ic, "rank_ic_t": s.rank_ic_t,
-             "spread": s.spread, "periods": s.periods},
-            code_version=version,
-        )  # fmt: skip
+        config = {"kind": "factor_ic", "factor": name, "start": str(args.start),
+                  "end": str(args.end), "transform": "winsorise 1%, rank, FF12-demean, z",
+                  "horizon_months": 1}  # fmt: skip
+        metrics = {"mean_ic": s.mean_ic, "mean_rank_ic": s.mean_rank_ic,
+                   "rank_ic_t": s.rank_ic_t, "spread": s.spread, "periods": s.periods,
+                   "sharpe": s.spread_daily_sharpe}  # fmt: skip
+        runs.append((f"factor:{name}", config, metrics))
+    # Check every factor before recording any, so a refused rerun records nothing.
+    repeated = [n for n, c, _ in runs if registry.latest_for(c) is not None]
+    if repeated and not args.correcting:
+        raise SystemExit(
+            f"already registered: {', '.join(repeated)}; pass --correcting with the reason "
+            "they are being measured again"
+        )
+    for name, config, metrics in runs:
+        registry.record_run(name, config, metrics, version, correcting=args.correcting)
     print(f"wrote {args.out} in {time.perf_counter() - t0:.0f}s")
 
 

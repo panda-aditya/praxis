@@ -75,6 +75,10 @@ class Summary:
     rank_ic_t: float  # t-statistic of the mean rank IC
     hit_rate: float  # share of periods with a positive rank IC
     spread: float  # mean top-minus-bottom quantile return per period
+    # Sharpe of the top-minus-bottom spread per trading day (its per-period Sharpe scaled
+    # by the square root of trading days per period), comparable with a daily backtest's
+    # Sharpe; this is what a factor trial contributes to the deflated Sharpe's spread.
+    spread_daily_sharpe: float
 
     def row(self, name: str) -> str:
         return (
@@ -89,7 +93,9 @@ HEADER = (
 )
 
 
-def summarise(scores: Panel, forward: Panel, quantiles: int = 5) -> Summary | None:
+def summarise(
+    scores: Panel, forward: Panel, quantiles: int = 5, days_per_period: float = 21.0
+) -> Summary | None:
     ics, rics, spreads = [], [], []
     for d in sorted(scores):
         if d not in forward:
@@ -105,6 +111,8 @@ def summarise(scores: Panel, forward: Panel, quantiles: int = 5) -> Summary | No
         return None
     sd = statistics.stdev(rics)
     t = statistics.fmean(rics) / (sd / math.sqrt(len(rics))) if sd else 0.0
+    spread_sd = statistics.stdev(spreads)
+    spread_sharpe = statistics.fmean(spreads) / spread_sd if spread_sd else 0.0
     return Summary(
         periods=len(rics),
         mean_ic=statistics.fmean(ics),
@@ -112,6 +120,7 @@ def summarise(scores: Panel, forward: Panel, quantiles: int = 5) -> Summary | No
         rank_ic_t=t,
         hit_rate=sum(1 for r in rics if r > 0) / len(rics),
         spread=statistics.fmean(spreads),
+        spread_daily_sharpe=spread_sharpe / math.sqrt(days_per_period),
     )
 
 

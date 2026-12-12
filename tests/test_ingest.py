@@ -14,7 +14,7 @@ from typing import Any, ClassVar
 import pytest
 
 from praxis import calendar, config
-from praxis.ingest import alpaca_bars
+from praxis.ingest import alpaca_bars, corrections
 from praxis.ingest.alpaca_bars import AlpacaData, http_fetch, parse_dividend, parse_split
 from praxis.store.coverage import price_coverage
 from praxis.store.prices import PriceStore
@@ -95,7 +95,7 @@ class FakeFetch:
         return page
 
 
-def test_bars_follow_page_tokens_and_ask_for_raw_prices() -> None:
+def test_bars_follow_page_tokens_and_ask_for_raw_prices_by_ticker_at_the_time() -> None:
     d1, d2 = date(2024, 1, 9), date(2024, 1, 10)
     fetch = FakeFetch(
         {
@@ -109,7 +109,89 @@ def test_bars_follow_page_tokens_and_ask_for_raw_prices() -> None:
     assert [b.close for b in got["AAA"]] == [10.0, 11.0]
     assert [b.close for b in got["BBB"]] == [5.0]
     assert fetch.calls[0][1]["adjustment"] == "raw"
+    # Without asof=-, a reused ticker returns the history of whoever holds it today.
+    assert all(params["asof"] == "-" for _, params in fetch.calls)
     assert fetch.calls[1][1]["page_token"] == "1"
+
+
+def _dividend(ident: str, rate: float, cusip: str, special: bool = False) -> dict[str, Any]:
+    return {"id": ident, "symbol": "XYZ", "rate": rate, "ex_date": "2024-03-12",
+            "record_date": "2024-03-13", "payable_date": "2024-03-29", "cusip": cusip,
+            "special": special}  # fmt: skip
+
+
+def test_actions_keep_each_payment_once_and_value_spin_offs_at_the_ex_date_open() -> None:
+    ex = date(2023, 1, 4)
+    spin = {"id": "s1", "source_symbol": "GE", "new_symbol": "GEHC.WI", "source_rate": 1,
+            "new_rate": 0.25, "ex_date": ex.isoformat(), "record_date": "2022-12-16",
+            "payable_date": "2023-01-03"}  # fmt: skip
+    late = {**spin, "id": "s2", "source_symbol": "BBB", "new_symbol": "NEWCO"}
+    after = {**raw_bar(date(2023, 1, 5), 9.0), "o": 9.0}
+    fetch = FakeFetch(
+        {
+            ("/v1/corporate-actions", "XYZ,GE,BBB"): [
+                {"corporate_actions": {
+                    # The same payment listed under two securities that used the ticker...
+                    "cash_dividends": [_dividend("d2", 0.41, "B"), _dividend("d1", 0.41, "A"),
+                                       # ...and two separate payments on one ex-date.
+                                       _dividend("d3", 0.19, "A"), _dividend("d4", 0.11, "A"),
+                                       _dividend("d5", 0.41, "A", special=True)],
+                    "spin_offs": [spin, spin, late]}}
+            ],
+            ("/v2/stocks/bars", "GEHC"): [{"bars": {"GEHC": [{**raw_bar(ex, 60.0), "o": 56.0}]}}],
+            ("/v2/stocks/bars", "NEWCO"): [{"bars": {"NEWCO": [after]}}],
+        }
+    )  # fmt: skip
+    source = AlpacaData(fetch)
+    acts = source.corporate_actions(["XYZ", "GE", "BBB"], date(2022, 12, 1), date(2024, 12, 31))
+    dividends = sorted((a.id, a.cash) for a in acts if a.symbol == "XYZ")
+    assert dividends == [("alpaca:d1", 0.41), ("alpaca:d3", 0.19), ("alpaca:d4", 0.11),
+                         ("alpaca:d5", 0.41)]  # fmt: skip
+    (ge,) = [a for a in acts if a.symbol == "GE"]  # listed twice, recorded once
+    # A quarter of a GEHC share per GE share, at GEHC's open on the ex-date (not its close).
+    assert (ge.kind, ge.cash, ge.ex_date) == ("cash_dividend", 0.25 * 56.0, ex)
+    assert ge.available_at == calendar.session_open(ex)
+    assert ge.source == "alpaca:spin_off:GEHC:0.25x56"
+    # NEWCO first traded the day after: a later price is not known at the ex-date open.
+    assert not [a for a in acts if a.symbol == "BBB"]
+    assert source.skipped == ["spin-off BBB 2023-01-04 -> NEWCO: no NEWCO bar on 2023-01-04"]
+
+
+def test_the_shipped_corrections_load_and_each_has_a_reason() -> None:
+    fixes = corrections.load()
+    assert fixes
+    assert all(c.reason for c in fixes)
+    # A spin-off recorded as a reverse split: dropped, and replaced by the distribution.
+    (utx,) = [c for c in fixes if c.symbol == "UTX" and c.drop_id]
+    assert (utx.new_symbol, utx.ratio) == ("CARR", 1.0)
+
+
+def test_corrections_drop_vendor_records_and_value_spin_offs_at_the_open() -> None:
+    ex = date(2020, 4, 3)
+    fixes = corrections.load(
+        "symbol,ex_date,drop_id,new_symbol,ratio,reason\n"
+        "UTX,2020-04-03,alpaca:v-split,CARR,1,a spin-off listed as a split\n"
+        "UTX,2020-04-03,,OTIS,0.5,the other half\n"
+        "XYZ,2020-04-03,,NEW,1,not in this batch\n"
+    )
+    fetch = FakeFetch(
+        {
+            ("/v2/stocks/bars", "CARR"): [{"bars": {"CARR": [{**raw_bar(ex, 16.9), "o": 13.75}]}}],
+            ("/v2/stocks/bars", "OTIS"): [{"bars": {"OTIS": [{**raw_bar(ex, 47.3), "o": 43.75}]}}],
+        }
+    )  # fmt: skip
+    vendor = [parse_split({"id": "v-split", "symbol": "UTX", "old_rate": 1, "new_rate": 0.5,
+                           "ex_date": "2020-04-03"}),
+              parse_dividend({"id": "v-div", "symbol": "UTX", "rate": 0.7,
+                              "ex_date": "2020-04-03"})]  # fmt: skip
+    got = corrections.apply(vendor, fixes, AlpacaData(fetch), ["UTX"], ex, ex)
+    assert sorted((a.id, a.kind, a.cash) for a in got) == [
+        ("alpaca:v-div", "cash_dividend", 0.7),
+        ("correction:UTX:2020-04-03:CARR", "cash_dividend", 13.75),
+        ("correction:UTX:2020-04-03:OTIS", "cash_dividend", 0.5 * 43.75),
+    ]
+    with pytest.raises(ValueError, match="incomplete"):
+        corrections.load("symbol,ex_date,drop_id,new_symbol,ratio,reason\nA,2020-01-02,x,B,,\n")
 
 
 def _http_error(code: int) -> urllib.error.HTTPError:
@@ -182,6 +264,11 @@ def test_ingest_falls_back_to_the_later_ticker_before_the_rename() -> None:
     # The fallback request stops the day before the rename.
     fallback = [p for path, p in fetch.calls if p["symbols"] == "META" and "timeframe" in p]
     assert fallback[0]["end"] == "2024-01-10T04:59:59Z"  # end of 9 January in New York
+    # ...and reads META as the security that held it on the rename date, back through FB;
+    # the first request reads FB as it traded on each date.
+    assert fallback[0]["asof"] == "2024-01-10"
+    first = [p for path, p in fetch.calls if p["symbols"] == "FB,KEEP,META" and "timeframe" in p]
+    assert first[0]["asof"] == "-"
 
 
 # --- coverage -------------------------------------------------------------------------
