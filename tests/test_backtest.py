@@ -13,7 +13,7 @@ from praxis.backtest.engine import Config, Result, run
 from praxis.backtest.pit import Guard, LookAheadError, PointInTime
 from praxis.backtest.strategy import Book, is_rebalance
 from praxis.store.prices import Adjustment, Bar, CorporateAction
-from praxis.universe import Constituent, Universe
+from praxis.universe import Constituent, Event, Universe
 
 MON, TUE, WED, THU, FRI = (date(2024, 3, d) for d in (4, 5, 6, 7, 8))
 UNIVERSE = Universe(
@@ -137,10 +137,12 @@ def test_a_held_stock_whose_prices_stop_is_closed_at_its_last_price() -> None:
     bars = [bar("A", MON, 100, 100), bar("A", TUE, 101, 102), bar("A", WED, 50, 40)]
     r = backtest(EnterThenHold({"A": 0.5}), bars, end=FRI)
     # 50 shares bought at 101 (cost 5.05). Thursday: no bar, held at 40.
-    # Thursday's decision closes them at 40 (2,000, cost 2.00).
+    # Thursday's close closes them at 40 (2,000, cost 2.00), booked on Thursday.
     assert [round(d.equity, 2) for d in r.days] == [
-        10_000.00, 10_044.95, 6_944.95, 6_944.95, 6_942.95,
+        10_000.00, 10_044.95, 6_944.95, 6_942.95, 6_942.95,
     ]  # fmt: skip
+    thursday = r.days[3]
+    assert (round(thursday.trading_costs, 2), thursday.traded_notional) == (2.00, 2_000.0)
     kinds = [(e.session, e.symbol, e.kind) for e in r.events]
     assert (THU, "A", "no bar") in kinds
     assert (THU, "A", "closed at last price") in kinds
@@ -237,3 +239,54 @@ def test_strategies_see_split_adjusted_history_known_at_the_decision() -> None:
     assert rec.seen == [(MON, 100.0), (TUE, 102.0)]
     pit = PointInTime(WED, UNIVERSE, MemoryPrices(bars, [split("A", WED, 2.0)]))
     assert [b.close for b in pit.bars("A", MON)] == [50.0, 51.0, 52.0]
+
+
+# --- review fixes ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("ids", [("a", "b"), ("b", "a")])
+def test_a_split_and_dividend_on_one_day_apply_split_first_whatever_their_ids(
+    ids: tuple[str, str],
+) -> None:
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 101, 102), bar("A", WED, 51, 51),
+            bar("B", MON, 50, 50), bar("B", TUE, 50, 50), bar("B", WED, 25, 25)]  # fmt: skip
+    acts = [
+        replace(split("A", WED, 2.0), id=ids[0]),
+        replace(dividend("A", WED, 1.0), id=ids[1]),
+        replace(split("B", WED, 2.0), id=ids[1]),
+        replace(dividend("B", WED, 0.5), id=ids[0]),
+    ]
+    r = backtest(EnterThenHold({"A": 0.505, "B": -0.25}), bars, acts, end=WED)
+    # Long 50 A -> 100 A, $1 per new share: +100. Short 50 B -> -100 B, $0.5: -50.
+    assert [(f.symbol, f.quantity) for f in r.fills] == [("A", 50.0), ("B", 50.0)]
+    assert r.days[2].dividends == pytest.approx(100.0 - 50.0)
+
+
+def test_a_rename_carries_the_holding_to_the_new_ticker() -> None:
+    universe = Universe(
+        [Constituent("AA", "Alpha", "1")], date(2024, 12, 31),
+        [Event(WED, "rename", "A", "AA", "Alpha", "test", "")],
+    )  # fmt: skip
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 101, 102),
+            bar("AA", WED, 103, 104), bar("AA", THU, 99, 98)]  # fmt: skip
+    cfg = Config(MON, THU, capital=10_000.0, costs=COSTS)
+    r = run(EnterThenHold({"A": 0.5}), MemoryPrices(bars), universe, cfg)
+    assert (WED, "A", "renamed") in [(e.session, e.symbol, e.kind) for e in r.events]
+    assert all(e.kind != "closed at last price" for e in r.events)
+    # 50 shares bought at 101 are worth 50 * 98 on Thursday.
+    assert r.days[-1].long_value == pytest.approx(50 * 98.0)
+
+
+def test_the_view_hides_todays_volume_and_its_sources() -> None:
+    pit = PointInTime(WED, UNIVERSE, MemoryPrices(A_BARS))
+    bars = pit.bars("A", MON)
+    assert [b.volume for b in bars] == [1000.0, 1000.0, None]
+    assert bars[-1].close == 104
+    assert not hasattr(pit, "prices")
+    assert not hasattr(pit, "universe")
+
+
+def test_the_view_shows_no_action_before_its_ex_date() -> None:
+    early = replace(split("A", THU, 2.0), available_at=calendar.session_open(MON))
+    pit = PointInTime(WED, UNIVERSE, MemoryPrices(A_BARS, [early]))
+    assert pit.actions("A") == []

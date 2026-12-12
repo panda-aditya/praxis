@@ -2,20 +2,23 @@
 
 Each session runs in the order the market does:
 
-1. **Open.** Corporate actions with that ex-date apply to holdings (splits scale shares,
-   cash dividends are credited to longs and charged to shorts) and to pending orders
-   (a split scales the quantity and the limit, as a broker adjusts open orders). Borrow
-   fees accrue on shorts for the calendar days since the previous close.
+1. **Open.** Ticker changes move holdings and pending orders to the new ticker. Then all
+   of a symbol's corporate actions with that ex-date apply together, splits before
+   dividends: splits scale shares, cash dividends are credited to longs and charged to
+   shorts, and a split scales a pending order's quantity and limit, as a broker adjusts
+   open orders. Borrow fees accrue on shorts for the calendar days since the previous
+   close.
 2. **Fills.** Orders decided at the previous close are limit-on-open orders at a
    protection price. Each fills at the opening price if that is within its limit, and
    otherwise does not fill at all. Costs (half-spread plus slippage) are charged on the
-   traded notional.
-3. **Close.** Holdings are valued at the close. A holding with no bar keeps its last
-   price.
-4. **Decision** (rebalance sessions only). Holdings that have had no bar since an earlier
-   session are closed at their last price (the delisting policy). The strategy sees a
-   point-in-time view fixed to this close and returns target weights; orders for the
-   difference go to the next open.
+   traded notional. The open is the bar's first trade, not the primary-exchange opening
+   auction print, which is a known approximation.
+3. **Close.** Holdings are valued at closes known by the close; a holding with no bar
+   keeps its last price. On a rebalance session, a holding with no bar that session is
+   closed at its last price (the delisting policy), with costs, before the day is booked.
+4. **Decision** (rebalance sessions except the last). The strategy sees a point-in-time
+   view fixed to this close and returns target weights; orders for the difference go to
+   the next open.
 
 Quantities are whole shares by default, rounded toward zero, because Alpaca's opening
 orders take whole shares only.
@@ -26,7 +29,8 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from dataclasses import asdict, dataclass, field
+from collections import defaultdict
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 
 from praxis import calendar
@@ -34,7 +38,7 @@ from praxis.backtest.costs import CostModel, Side, fills, protection_price
 from praxis.backtest.data import MemoryPrices
 from praxis.backtest.pit import Fundamentals, PointInTime
 from praxis.backtest.strategy import Book, Schedule, Strategy, is_rebalance
-from praxis.store.prices import apply_actions_to_holding
+from praxis.store.prices import Bar, CorporateAction, apply_actions_to_holding
 from praxis.universe import Universe
 
 
@@ -142,6 +146,14 @@ def _round_toward_zero(x: float) -> float:
     return float(math.trunc(x + (1e-9 if x > 0 else -1e-9)))
 
 
+def _known_bar(market: MemoryPrices, symbol: str, d: date) -> Bar | None:
+    """Today's bar, if it is known by today's close."""
+    bar = market.bar(symbol, d)
+    if bar is None or bar.available_at > calendar.session_close(d):
+        return None
+    return bar
+
+
 def run(
     strategy: Strategy,
     market: MemoryPrices,
@@ -162,25 +174,43 @@ def run(
         nxt = sessions[i + 1] if i + 1 < len(sessions) else None
         trading = borrow = dividends = traded = 0.0
 
-        # 1. Open: corporate actions, then borrow for the nights since the last close.
+        # 1. Open: ticker changes, then corporate actions (all of a symbol's actions for the
+        #    day together, splits before dividends), then borrow for the nights since the
+        #    last close.
+        for old, new in universe.renames_on(d):
+            if old in shares or any(o.symbol == old for o in pending):
+                result.events.append(Event(d, old, "renamed", new))
+            if old in shares:
+                shares[new] = shares.pop(old)
+            if old in last_price:
+                last_price[new] = last_price.pop(old)
+            if old in last_bar_on:
+                last_bar_on[new] = last_bar_on.pop(old)
+            pending = [replace(o, symbol=new) if o.symbol == old else o for o in pending]
+        by_symbol: dict[str, list[CorporateAction]] = defaultdict(list)
         for a in market.actions_on(d):
-            held = shares.get(a.symbol)
+            by_symbol[a.symbol].append(a)
+        for sym in sorted(by_symbol):
+            acts = by_symbol[sym]
+            held = shares.get(sym)
             if held:
-                new_shares, new_cash = apply_actions_to_holding(held, cash, [a])
+                new_shares, new_cash = apply_actions_to_holding(held, cash, acts)
                 dividends += new_cash - cash
-                shares[a.symbol], cash = new_shares, new_cash
-                if a.kind == "split":
-                    last_price[a.symbol] /= a.ratio or 1.0
-                result.events.append(Event(d, a.symbol, a.kind, f"{a.ratio or a.cash}"))
-            if a.kind == "split" and a.ratio:
-                r = a.ratio
+                shares[sym], cash = new_shares, new_cash
+            r = math.prod(a.ratio or 1.0 for a in acts if a.kind == "split")
+            if held and r != 1.0:
+                last_price[sym] /= r
+            if held:
+                for a in acts:
+                    result.events.append(Event(d, sym, a.kind, f"{a.ratio or a.cash}"))
+            if r != 1.0:
                 pending = [
                     Order(
                         o.symbol, o.side,
                         _round_toward_zero(o.quantity * r) if config.whole_shares
                         else o.quantity * r,
                         round(o.limit / r, 4), o.decided,
-                    ) if o.symbol == a.symbol else o
+                    ) if o.symbol == sym else o
                     for o in pending
                 ]  # fmt: skip
         if prev is not None:
@@ -216,14 +246,31 @@ def run(
             result.fills.append(Fill(d, o.symbol, o.side, o.quantity, bar.open, cost))
         pending = []
 
-        # 3. Close: value holdings.
+        # 3. Close: value holdings at closes known by the close.
         for s in sorted(shares):
-            bar = market.bar(s, d)
+            bar = _known_bar(market, s, d)
             if bar is not None:
                 last_price[s] = bar.close
                 last_bar_on[s] = d
             elif last_bar_on.get(s) == prev or s not in last_bar_on:
                 result.events.append(Event(d, s, "no bar", f"held at {last_price.get(s)}"))
+
+        # 3b. On a rebalance day, a holding with no bar today is closed at its last price.
+        rebalance = is_rebalance(d, calendar.next_session(d), config.schedule)
+        if rebalance:
+            for s in sorted(shares):
+                if last_bar_on.get(s) != d:
+                    q = shares.pop(s)
+                    notional = q * last_price[s]
+                    cost = config.costs.trade_cost(notional)
+                    cash += notional - cost
+                    trading += cost
+                    traded += abs(notional)
+                    result.events.append(
+                        Event(d, s, "closed at last price",
+                              f"{q} at {last_price[s]} (last bar {last_bar_on.get(s)})")
+                    )  # fmt: skip
+
         long_value = sum(q * last_price[s] for s, q in shares.items() if q > 0)
         short_value = sum(q * last_price[s] for s, q in shares.items() if q < 0)
         equity = cash + long_value + short_value
@@ -232,26 +279,16 @@ def run(
         )
         prev = d
 
-        # 4. Decision.
-        if nxt is None or not is_rebalance(d, nxt, config.schedule):
+        # 4. Decision (none on the last session: its orders could never fill).
+        if nxt is None or not rebalance:
             continue
-        for s in sorted(shares):
-            if last_bar_on.get(s) != d:
-                q = shares.pop(s)
-                notional = q * last_price[s]
-                cost = config.costs.trade_cost(notional)
-                cash += notional - cost
-                result.events.append(
-                    Event(d, s, "closed at last price",
-                          f"{q} at {last_price[s]} (last bar {last_bar_on.get(s)})")
-                )  # fmt: skip
         prices = {s: last_price[s] for s in shares}
         book = Book(cash, dict(shares), prices)
         pit = PointInTime(d, universe, market, fundamentals)
         weights = strategy.target_weights(pit, book)
         equity = book.equity
         for s in sorted(set(weights) | set(shares)):
-            bar = market.bar(s, d)
+            bar = _known_bar(market, s, d)
             if bar is None:
                 if weights.get(s):
                     result.events.append(Event(d, s, "no price at decision", "skipped"))

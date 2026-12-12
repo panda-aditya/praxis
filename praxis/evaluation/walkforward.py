@@ -39,11 +39,11 @@ def _purge(
 ) -> tuple[int, ...]:
     lo = times[test[0]]
     hi = max(label_end[i] for i in test)
-    after_test = test[-1] + 1
-    embargoed = set(range(after_test, after_test + embargo))
-    return tuple(
-        i for i in candidates if i not in embargoed and (label_end[i] < lo or times[i] > hi)
-    )
+    # The embargo covers the next ``embargo`` distinct sample times after the last test
+    # label ends, so a long label horizon cannot use it up.
+    later = sorted({t for t in times if t > hi})
+    cutoff = later[min(embargo, len(later)) - 1] if embargo and later else hi
+    return tuple(i for i in candidates if label_end[i] < lo or times[i] > cutoff)
 
 
 def walk_forward(

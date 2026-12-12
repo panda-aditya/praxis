@@ -13,12 +13,12 @@ from praxis.backtest.data import MemoryPrices
 from praxis.backtest.pit import Fundamentals, PointInTime
 from praxis.fundamentals import CompanyFacts
 from praxis.research.ic import decay, ic, pearson, quantile_returns, rank_ic, summarise
-from praxis.research.report import month_ends, research
+from praxis.research.report import forward_returns, holding_return, month_ends, research
 from praxis.sectors import SectorHistory
 from praxis.signals import factors as F
 from praxis.store.facts import Fact, Filing
 from praxis.store.prices import Bar, CorporateAction
-from praxis.universe import CikMap, CikSpan, Constituent, Universe
+from praxis.universe import CikMap, CikSpan, Constituent, Event, Universe
 
 D = date(2024, 12, 31)
 SESSIONS = calendar.sessions(date(2023, 11, 1), D)[-253:]  # t-252 .. t
@@ -240,3 +240,26 @@ def test_report_generates_on_a_synthetic_panel() -> None:
     assert len(out.dates) == len(month_ends(date(2023, 6, 1), D)) == 19
     with_fundamentals = research(UNIVERSE, MARKET, FUNDAMENTALS, date(2024, 10, 1), D)
     assert "earnings_yield" in with_fundamentals.render()
+
+
+def test_holding_returns_follow_renames_and_keep_delisted_stocks() -> None:
+    days = calendar.sessions(date(2024, 1, 2), date(2024, 3, 28))
+    ends = month_ends(date(2024, 1, 2), date(2024, 3, 28))
+    rename_day = date(2024, 2, 12)
+    universe = Universe(
+        [Constituent("NEW", "", ""), Constituent("GONE", "", "")], date(2024, 12, 31),
+        [Event(rename_day, "rename", "OLD", "NEW", "", "test", "")],
+    )  # fmt: skip
+    bars = [bar("OLD" if d < rename_day else "NEW", d, 100.0 if d < rename_day else 110.0)
+            for d in days]  # fmt: skip
+    bars += [bar("GONE", d, 50.0 if d < date(2024, 2, 5) else 40.0)
+             for d in days if d <= date(2024, 2, 6)]  # fmt: skip
+    market = MemoryPrices(bars)
+    got = holding_return(market, universe, "OLD", ends[0], ends[1])
+    assert got is not None
+    assert got[0] == pytest.approx(0.10)
+    assert got[1] == "NEW"
+    # GONE stops trading on 6 Feb at 40: held there, not dropped.
+    fwd = forward_returns(market, universe, ends, {d: ["OLD", "GONE"] for d in ends}, (1, 2))
+    assert fwd[1][ends[0]] == pytest.approx({"OLD": 0.10, "GONE": -0.20})
+    assert fwd[2][ends[0]] == pytest.approx({"OLD": 0.10, "GONE": -0.20})

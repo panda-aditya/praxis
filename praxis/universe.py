@@ -201,6 +201,11 @@ class Universe:
                 ticker = e.new_ticker
         return ticker
 
+    def renames_on(self, on: date) -> list[tuple[str, str]]:
+        """(old ticker, new ticker) for each ticker change that takes effect on ``on``."""
+        return [(e.ticker, e.new_ticker) for e in self.events
+                if e.action == "rename" and e.date == on]  # fmt: skip
+
     def change_dates(self) -> tuple[date, ...]:
         return tuple(self._dates[1:])
 
@@ -291,7 +296,13 @@ class CikMap:
 
     @classmethod
     def load(cls) -> CikMap:
-        text = (resources.files("praxis") / "data" / "sp500_cik.csv").read_text("utf-8")
+        path = resources.files("praxis") / "data" / "sp500_cik.csv"
+        if not path.is_file():
+            raise FileNotFoundError(
+                "praxis/data/sp500_cik.csv is missing: build it with "
+                "`python jobs/build_sp500_ciks.py --write`"
+            )
+        text = path.read_text("utf-8")
         return cls(
             CikSpan(
                 r["ticker"],

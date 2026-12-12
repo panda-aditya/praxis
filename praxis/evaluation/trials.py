@@ -3,8 +3,11 @@
 Each trial is one JSON line in ``registry/trials.jsonl``, committed to the repository.
 Lines are chained: each stores the hash of the line before it and a hash of itself, so
 editing, deleting or reordering any past line breaks the chain, and the registry refuses
-to load or append. A mistake is corrected by appending a new trial that names the one it
-corrects; the old line stays.
+to load or append. The chain alone cannot catch the last lines being dropped, or the whole
+file being rewritten with fresh hashes, so CI also checks that the registry in each push
+extends the one before it, byte for byte (``jobs/check_registry.py``). A mistake is
+corrected by appending a new trial that names the one it corrects and keeps its
+configuration; the old line stays.
 
 The number of distinct configurations tested is what the deflated Sharpe ratio is
 deflated by, so every research run registers its trials automatically.
@@ -14,8 +17,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import statistics
-from collections.abc import Mapping
+import time
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -71,6 +77,34 @@ def _line_hash(body: Mapping[str, Any]) -> str:
     return hashlib.sha256(_canonical(body).encode()).hexdigest()
 
 
+def extends(old: str, new: str) -> bool:
+    """Whether the registry text ``new`` keeps every line of ``old`` unchanged, in order,
+    and only adds lines after them."""
+    return new.startswith(old) and (not old or old.endswith("\n"))
+
+
+@contextmanager
+def _locked(path: Path, timeout: float = 30.0) -> Iterator[None]:
+    """An exclusive lock file next to the registry, so two writers cannot both append
+    the same sequence number."""
+    lock = path.with_name(path.name + ".lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            if time.monotonic() > deadline:
+                raise RegistryError(f"{lock} is held by another writer") from None
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        os.close(fd)
+        lock.unlink(missing_ok=True)
+
+
 class Registry:
     def __init__(self, path: Path):
         self.path = path
@@ -104,11 +138,30 @@ class Registry:
         note: str = "",
         now: datetime | None = None,
     ) -> Trial:
-        """Append one trial. Re-reads the file first so a concurrent edit is caught."""
+        """Append one trial, holding the lock while the file is re-read and written."""
+        with _locked(self.path):
+            return self._record(name, config, metrics, code_version, corrects, note, now)
+
+    def _record(
+        self,
+        name: str,
+        config: Mapping[str, Any],
+        metrics: Mapping[str, float],
+        code_version: str,
+        corrects: int | None,
+        note: str,
+        now: datetime | None,
+    ) -> Trial:
         current = Registry(self.path)  # raises if the file was tampered with
         self.trials = current.trials
-        if corrects is not None and not 1 <= corrects <= len(self.trials):
-            raise RegistryError(f"trial {corrects} does not exist")
+        if corrects is not None:
+            if not 1 <= corrects <= len(self.trials):
+                raise RegistryError(f"trial {corrects} does not exist")
+            if self.trials[corrects - 1].config_hash != config_hash(config):
+                raise RegistryError(
+                    "a correction must keep the configuration of the trial it corrects; "
+                    "a new configuration is a new trial"
+                )
         body = {
             "seq": len(self.trials) + 1,
             "recorded_at": to_iso(now or utc_now()),
@@ -135,7 +188,9 @@ class Registry:
         return [t for t in self.trials if t.seq not in replaced]
 
     def distinct_configs(self) -> int:
-        return len({t.config_hash for t in self.current()})
+        """Every configuration ever tried, corrected or not: a correction fixes a
+        measurement, it does not un-try a configuration."""
+        return len({t.config_hash for t in self.trials})
 
     def sharpe_variance(self, metric: str = "sharpe") -> float:
         """Variance of a per-period Sharpe metric across the distinct configurations."""

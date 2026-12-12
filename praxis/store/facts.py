@@ -182,10 +182,11 @@ class FactStore:
         ]
 
     def sic_history(self, cik: str) -> list[tuple[datetime, int]]:
-        """(available_at, SIC code) for every filing with a known SIC, oldest first."""
+        """(available_at, SIC code) for every filing with a known SIC, in the order they became
+        usable (acceptance order within one close)."""
         rows = self.conn.execute(
             "SELECT available_at, sic FROM sec_filings WHERE cik = ? AND sic IS NOT NULL "
-            "ORDER BY available_at, accn",
+            "ORDER BY available_at, accepted_at, accn",
             (cik,),
         )
         return [(from_iso(r[0]), int(r[1])) for r in rows]

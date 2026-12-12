@@ -1,8 +1,8 @@
 """The factor research report: scores at each month end, forward returns, IC tables.
 
 Scores come from ``PointInTime`` views, so they use only what was known at each month's
-last close. Forward returns are measured afterwards from total-return closes, which is
-the one place research looks ahead, by design.
+last close. Forward returns are measured afterwards by holding each stock as the
+backtester would, which is the one place research looks ahead, by design.
 """
 
 from __future__ import annotations
@@ -12,10 +12,11 @@ from dataclasses import dataclass
 from datetime import date
 
 from praxis import calendar
-from praxis.backtest.data import FAR_FUTURE, MemoryPrices
+from praxis.backtest.data import MemoryPrices
 from praxis.backtest.pit import Fundamentals, PointInTime
 from praxis.research.ic import HEADER, Panel, decay, summarise
 from praxis.signals.factors import FACTORS, Factor, cross_section
+from praxis.store.prices import apply_actions_to_holding
 from praxis.universe import Universe
 
 
@@ -26,20 +27,77 @@ def month_ends(start: date, end: date) -> list[date]:
     ]
 
 
+def holding_return(
+    market: MemoryPrices,
+    universe: Universe,
+    ticker: str,
+    start: date,
+    end: date,
+    held: bool = False,
+) -> tuple[float, str] | None:
+    """Return from holding one share of ``ticker`` from ``start``'s close to ``end``'s
+    close, and the ticker it trades under at ``end``.
+
+    The same rules as the backtester: ticker changes carry the holding over, splits and
+    dividends apply on their ex-dates, and a stock whose prices stop is held at its last
+    close (the delisting policy), so it stays in the cohort instead of dropping out.
+    ``None`` if there is no close on ``start``, unless the share is already ``held``, in
+    which case it carries its last close from before ``start``.
+    """
+    first = market.bar(ticker, start)
+    if first is None and held:
+        first = market.last_bar_before(ticker, start)
+    if first is None or first.close <= 0:
+        return None
+    shares, cash, price = 1.0, 0.0, first.close
+    for d in calendar.sessions(calendar.next_session(start), end):
+        for old, new in universe.renames_on(d):
+            if old == ticker:
+                ticker = new
+        acts = [a for a in market.actions_on(d) if a.symbol == ticker]
+        if acts:
+            before = shares
+            shares, cash = apply_actions_to_holding(shares, cash, acts)
+            price *= before / shares
+        bar = market.bar(ticker, d)
+        if bar is not None:
+            price = bar.close
+    return (shares * price + cash) / first.close - 1, ticker
+
+
 def forward_returns(
-    market: MemoryPrices, dates: Sequence[date], tickers_by_date: Mapping[date, Iterable[str]],
-    horizon: int = 1,
-) -> Panel:  # fmt: skip
-    """Total return from each date's close to the close ``horizon`` dates later."""
-    out: dict[date, dict[str, float]] = {}
-    for i, d in enumerate(dates[: len(dates) - horizon]):
-        nxt = dates[i + horizon]
-        row: dict[str, float] = {}
-        for t in tickers_by_date[d]:
-            bars = market.bars(t, d, nxt, FAR_FUTURE, "total")
-            if len(bars) >= 2 and bars[0].session == d and bars[0].close > 0:
-                row[t] = bars[-1].close / bars[0].close - 1
-        out[d] = row
+    market: MemoryPrices,
+    universe: Universe,
+    dates: Sequence[date],
+    tickers_by_date: Mapping[date, Iterable[str]],
+    horizons: Sequence[int] = (1,),
+) -> dict[int, Panel]:
+    """Holding returns from each date's close to the close ``h`` dates later, for each
+    horizon ``h``. Longer horizons chain the one-period returns of the same holding."""
+    one: dict[tuple[int, str, bool], tuple[float, str] | None] = {}
+
+    def step(i: int, t: str, held: bool) -> tuple[float, str] | None:
+        if (i, t, held) not in one:
+            one[(i, t, held)] = holding_return(market, universe, t, dates[i], dates[i + 1], held)
+        return one[(i, t, held)]
+
+    out: dict[int, Panel] = {}
+    for h in horizons:
+        panel: dict[date, dict[str, float]] = {}
+        for i, d in enumerate(dates[: len(dates) - h]):
+            row: dict[str, float] = {}
+            for t in tickers_by_date[d]:
+                growth, cur = 1.0, t
+                for j in range(i, i + h):
+                    r = step(j, cur, j > i)
+                    if r is None:
+                        break
+                    growth *= 1 + r[0]
+                    cur = r[1]
+                else:
+                    row[t] = growth - 1
+            panel[d] = row
+        out[h] = panel
     return out
 
 
@@ -103,5 +161,5 @@ def research(
             raw = f(pit, tickers)
             if raw:
                 scores[name][d] = cross_section(raw, sectors)
-    forward = {h: forward_returns(market, dates, members, h) for h in horizons}
+    forward = forward_returns(market, universe, dates, members, horizons)
     return FactorResearch(dates, members, scores, forward)

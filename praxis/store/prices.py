@@ -36,7 +36,7 @@ class Bar:
     high: float
     low: float
     close: float
-    volume: float
+    volume: float | None  # None only where a view hides a total not yet known
     vwap: float | None
     trade_count: int | None
     source: str
@@ -195,8 +195,8 @@ def bar_problem(b: Bar) -> str | None:
         return "non-positive price"
     if b.low > min(b.open, b.close) or b.high < max(b.open, b.close):
         return "open or close outside the low-high range"
-    if b.volume < 0:
-        return "negative volume"
+    if b.volume is None or b.volume < 0:
+        return "missing or negative volume"
     return None
 
 
@@ -245,7 +245,7 @@ def adjust(
                 low=b.low * pf,
                 close=b.close * pf,
                 vwap=b.vwap * pf if b.vwap is not None else None,
-                volume=b.volume * vf,
+                volume=None if b.volume is None else b.volume * vf,
             )
         )
     return out

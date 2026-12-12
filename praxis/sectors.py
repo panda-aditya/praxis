@@ -50,10 +50,11 @@ def sector_of_sic(sic: int) -> str:
 
 
 class SectorHistory:
-    """One company's SIC codes over time, from (available_at, SIC) pairs."""
+    """One company's SIC codes over time, from (available_at, SIC) pairs in the order the
+    filings became usable. Of filings usable at the same time, the last one given wins."""
 
     def __init__(self, history: Iterable[tuple[datetime, int]]):
-        pairs = sorted((require_utc(t), sic) for t, sic in history)
+        pairs = sorted(((require_utc(t), sic) for t, sic in history), key=lambda p: p[0])
         self._times = [t for t, _ in pairs]
         self._sics = [sic for _, sic in pairs]
 

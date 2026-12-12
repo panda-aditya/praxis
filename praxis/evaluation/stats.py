@@ -95,6 +95,10 @@ def pbo(returns: Sequence[Sequence[float]], blocks: int = 16) -> Pbo:
         raise ValueError("blocks must be even")
     if t < blocks * 2:
         raise ValueError("too few periods for that many blocks")
+    if t % blocks:
+        raise ValueError(
+            f"{t} periods do not split into {blocks} equal blocks; trim the sample first"
+        )
     n = len(returns[0])
     if n < 2:
         raise ValueError("need at least two configurations")

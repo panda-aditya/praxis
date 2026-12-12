@@ -51,7 +51,7 @@ class Coverage:
         if self.no_data:
             lines.append("  " + " ".join(sorted(self.no_data)))
         lines.append(f"members whose bars stop while still in the index: {len(self.stopped_early)}")
-        for s in sorted(self.stopped_early, key=lambda s: -s.missing_after_last_bar):
+        for s in sorted(self.stopped_early, key=lambda s: (-s.missing_after_last_bar, s.ticker)):
             lines.append(
                 f"  {s.ticker:7} last bar {s.last_bar}, member until {s.last_member_session}, "
                 f"{s.missing_after_last_bar} sessions missing"

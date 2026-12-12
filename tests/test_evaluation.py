@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from praxis.evaluation.stats import deflated_sharpe, expected_max_sharpe, pbo
-from praxis.evaluation.trials import Registry, RegistryError
+from praxis.evaluation.trials import Registry, RegistryError, extends
 from praxis.evaluation.walkforward import overlaps, purged_kfold, walk_forward
 
 
@@ -55,6 +55,8 @@ def test_registry_counts_configs_and_rejects_edits(tmp_path: Path) -> None:
     reg.record("mom", {"lookback": 252}, {"sharpe": 0.05})
     reg.record("mom", {"lookback": 126}, {"sharpe": 0.03})
     reg.record("mom", {"lookback": 126}, {"sharpe": 0.02}, corrects=2, note="cost bug")
+    with pytest.raises(RegistryError, match="keep the configuration"):
+        reg.record("mom", {"lookback": 63}, {"sharpe": 0.9}, corrects=1)
     assert Registry(path).distinct_configs() == 2
     assert Registry(path).sharpe_variance() == pytest.approx(0.00045)
 
@@ -70,3 +72,46 @@ def test_registry_counts_configs_and_rejects_edits(tmp_path: Path) -> None:
     path.write_text("\n".join(lines[1:]) + "\n", encoding="utf-8")  # first line removed
     with pytest.raises(RegistryError, match="chain broken"):
         Registry(path)
+
+
+def test_dropping_the_last_trial_or_rehashing_fails_the_append_only_check(tmp_path: Path) -> None:
+    path = tmp_path / "trials.jsonl"
+    reg = Registry(path)
+    reg.record("a", {"x": 1}, {"sharpe": 0.1})
+    old = path.read_text(encoding="utf-8")
+    reg.record("b", {"x": 2}, {"sharpe": -0.2})
+    full = path.read_text(encoding="utf-8")
+    assert extends(old, full)
+    assert extends("", full)
+    assert not extends(full, old)  # the losing trial was dropped: the chain still loads
+    Registry(path.with_name("t2.jsonl"))
+    path.write_text(old, encoding="utf-8")
+    assert len(Registry(path).trials) == 1
+    rewritten = tmp_path / "rewritten.jsonl"
+    Registry(rewritten).record("a", {"x": 1}, {"sharpe": 0.5})
+    assert not extends(old, rewritten.read_text(encoding="utf-8"))
+
+
+def test_a_held_lock_blocks_a_second_writer(tmp_path: Path) -> None:
+    path = tmp_path / "trials.jsonl"
+    (tmp_path / "trials.jsonl.lock").write_text("", encoding="utf-8")
+    import praxis.evaluation.trials as T
+
+    with pytest.raises(RegistryError, match="held by another writer"), T._locked(path, 0.1):
+        pass
+
+
+def test_the_embargo_starts_after_the_last_test_label() -> None:
+    # Weekly samples with 3-week labels; fold 2 tests samples 10..19.
+    times, ends = _samples(40, 3)
+    split = purged_kfold(times, ends, 4, embargo=2)[1]
+    hi = max(ends[i] for i in split.test)
+    later = sorted(t for t in times if t > hi)[:2]
+    assert not any(times[i] in later for i in split.train)
+    assert any(times[i] > later[-1] for i in split.train)
+
+
+def test_pbo_refuses_a_sample_that_does_not_split_evenly() -> None:
+    rows = [[0.01 * i, -0.01 * i] for i in range(17)]
+    with pytest.raises(ValueError, match="equal blocks"):
+        pbo(rows, 8)

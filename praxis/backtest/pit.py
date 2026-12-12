@@ -14,7 +14,7 @@ and the reason a deliberately leaky strategy fails loudly instead of quietly win
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Protocol, TypeVar
 
@@ -83,32 +83,49 @@ class Fundamentals:
     sectors: Mapping[str, SectorHistory] = field(default_factory=dict)
 
 
-@dataclass
 class PointInTime:
-    """Everything a strategy may read at the close of ``session``."""
+    """Everything a strategy may read at the close of ``session``.
 
-    session: date
-    universe: Universe
-    prices: PriceSource
-    fundamentals: Fundamentals | None = None
-    guard: Guard = field(init=False)
+    The sources are kept private and read only through methods that fix the time, so a
+    strategy has no supported way to reach later data.
 
-    def __post_init__(self) -> None:
-        self.guard = Guard(calendar.session_close(self.session))
+    The decision session's own bar is visible at its close, but without volume, trade
+    count or VWAP: daily totals from the data vendor include after-hours trades, which
+    are not known until the evening.
+    """
+
+    def __init__(
+        self,
+        session: date,
+        universe: Universe,
+        prices: PriceSource,
+        fundamentals: Fundamentals | None = None,
+    ):
+        self.session = session
+        self._universe = universe
+        self._prices = prices
+        self._fundamentals = fundamentals
+        self.guard = Guard(calendar.session_close(session))
 
     @property
     def decision_time(self) -> datetime:
         return self.guard.decision_time
 
     def members(self) -> frozenset[str]:
-        return self.universe.members(self.session)
+        return self._universe.members(self.session)
 
     def bars(
         self, symbol: str, start: date, end: date | None = None, adjustment: Adjustment = "split"
     ) -> list[Bar]:
         end = end or self.session
         self.guard.request(end, self.session)
-        return self.guard.rows(self.prices.bars(symbol, start, end, self.decision_time, adjustment))
+        rows = self.guard.rows(
+            self._prices.bars(symbol, start, end, self.decision_time, adjustment)
+        )
+        return [
+            replace(b, volume=None, vwap=None, trade_count=None) if b.session == self.session else b
+            for b in rows
+        ]
 
     def history(self, symbol: str, sessions: int, adjustment: Adjustment = "split") -> list[Bar]:
         """The last ``sessions`` bars up to and including the decision session."""
@@ -121,17 +138,23 @@ class PointInTime:
 
     def actions(self, symbol: str) -> list[CorporateAction]:
         """Corporate actions for ``symbol`` known at the decision time."""
-        return self.guard.rows(self.prices.actions(symbol, self.decision_time))
+        return self.guard.rows(
+            [
+                a
+                for a in self._prices.actions(symbol, self.decision_time)
+                if a.ex_date <= self.session
+            ]
+        )
 
     def _company(self, ticker: str) -> str | None:
-        if self.fundamentals is None:
+        if self._fundamentals is None:
             raise LookAheadError("no fundamentals were given to this view")
-        return self.fundamentals.ciks.cik(ticker, self.session)
+        return self._fundamentals.ciks.cik(ticker, self.session)
 
     def fundamentals_of(self, ticker: str) -> Snapshot | None:
         cik = self._company(ticker)
-        assert self.fundamentals is not None
-        company = self.fundamentals.facts.get(cik) if cik else None
+        assert self._fundamentals is not None
+        company = self._fundamentals.facts.get(cik) if cik else None
         if company is None:
             return None
         snap = company.snapshot(self.decision_time)
@@ -140,8 +163,8 @@ class PointInTime:
 
     def sector(self, ticker: str) -> str | None:
         cik = self._company(ticker)
-        assert self.fundamentals is not None
-        history = self.fundamentals.sectors.get(cik) if cik else None
+        assert self._fundamentals is not None
+        history = self._fundamentals.sectors.get(cik) if cik else None
         return history.sector(self.decision_time) if history else None
 
 
