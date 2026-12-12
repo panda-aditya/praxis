@@ -1,0 +1,315 @@
+"""Raw daily bars, corporate actions, and point-in-time price adjustment.
+
+Bars are stored exactly as traded. Adjustment for splits (and, for total-return series,
+cash dividends) is computed on read, as of a decision time, from the actions known by then.
+A split announced or effective after the decision time never touches earlier prices, so an
+adjusted series can never carry information from the future.
+
+Adjustment is backward: a price on session ``s`` is multiplied by the factor of every known
+action with an ex-date after ``s``.
+
+- Split with ratio ``r`` (new shares per old share, so 4.0 for a 4-for-1 and 0.1 for a
+  1-for-10 reverse split): prices times ``1/r``, volume times ``r``.
+- Cash dividend ``d`` per share: prices times ``1 - d / c``, where ``c`` is the raw close
+  on the last session before the ex-date (the usual total-return convention).
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, replace
+from datetime import date, datetime
+from typing import Literal
+
+from praxis.timeutil import from_iso, to_iso
+
+Adjustment = Literal["raw", "split", "total"]
+ActionKind = Literal["split", "cash_dividend"]
+
+
+@dataclass(frozen=True)
+class Bar:
+    symbol: str
+    session: date
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+    vwap: float | None
+    trade_count: int | None
+    source: str
+    available_at: datetime
+
+
+@dataclass(frozen=True)
+class CorporateAction:
+    id: str
+    symbol: str
+    kind: ActionKind
+    ex_date: date
+    ratio: float | None  # splits: new shares per old share
+    cash: float | None  # dividends: cash per share
+    record_date: date | None
+    payable_date: date | None
+    source: str
+    available_at: datetime
+
+    def __post_init__(self) -> None:
+        if self.kind == "split":
+            if self.ratio is None or self.ratio <= 0 or self.cash is not None:
+                raise ValueError(f"bad split {self}")
+        elif self.cash is None or self.cash < 0 or self.ratio is not None:
+            raise ValueError(f"bad dividend {self}")
+
+
+class PriceStore:
+    def __init__(self, conn: sqlite3.Connection):
+        self.conn = conn
+
+    # --- writes ---------------------------------------------------------------------
+
+    def write_bars(self, bars: Iterable[Bar], ingested_at: datetime) -> int:
+        stamp = to_iso(ingested_at)
+        bars_list = list(bars)
+        rows = [
+            (
+                b.symbol,
+                b.session.isoformat(),
+                b.open,
+                b.high,
+                b.low,
+                b.close,
+                b.volume,
+                b.vwap,
+                b.trade_count,
+                b.source,
+                to_iso(b.available_at),
+                stamp,
+            )
+            for b in bars_list
+        ]
+        for b in bars_list:
+            problem = bar_problem(b)
+            if problem:
+                raise ValueError(f"{b.symbol} {b.session}: {problem}")
+        with self.conn:
+            self.conn.executemany(
+                "INSERT OR REPLACE INTO bars VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", rows
+            )
+        return len(rows)
+
+    def write_actions(self, actions: Iterable[CorporateAction], ingested_at: datetime) -> int:
+        stamp = to_iso(ingested_at)
+        rows = [
+            (
+                a.id,
+                a.symbol,
+                a.kind,
+                a.ex_date.isoformat(),
+                a.ratio,
+                a.cash,
+                a.record_date.isoformat() if a.record_date else None,
+                a.payable_date.isoformat() if a.payable_date else None,
+                a.source,
+                to_iso(a.available_at),
+                stamp,
+            )
+            for a in actions
+        ]
+        with self.conn:
+            self.conn.executemany(
+                "INSERT OR REPLACE INTO corporate_actions VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows
+            )
+        return len(rows)
+
+    # --- reads ----------------------------------------------------------------------
+
+    def bars(
+        self,
+        symbol: str,
+        start: date,
+        end: date,
+        as_of: datetime,
+        adjustment: Adjustment = "raw",
+    ) -> list[Bar]:
+        """Bars for ``start..end`` known at ``as_of``, optionally adjusted as of then."""
+        rows = self.conn.execute(
+            "SELECT * FROM bars WHERE symbol = ? AND session BETWEEN ? AND ? "
+            "AND available_at <= ? ORDER BY session",
+            (symbol, start.isoformat(), end.isoformat(), to_iso(as_of)),
+        ).fetchall()
+        raw = [_bar(r) for r in rows]
+        if adjustment == "raw" or not raw:
+            return raw
+        actions = self.actions(symbol, as_of)
+        if adjustment == "split":
+            actions = [a for a in actions if a.kind == "split"]
+        return adjust(raw, actions, lambda ex: self._close_before(symbol, ex, as_of))
+
+    def actions(self, symbol: str, as_of: datetime) -> list[CorporateAction]:
+        """Corporate actions for ``symbol`` known at ``as_of``, by ex-date."""
+        rows = self.conn.execute(
+            "SELECT id, symbol, kind, ex_date, ratio, cash, record_date, payable_date, "
+            "source, available_at FROM corporate_actions "
+            "WHERE symbol = ? AND available_at <= ? ORDER BY ex_date, id",
+            (symbol, to_iso(as_of)),
+        ).fetchall()
+        return [_action(r) for r in rows]
+
+    def actions_on(self, ex_date: date, as_of: datetime) -> list[CorporateAction]:
+        """Every known action with this ex-date (for applying to holdings)."""
+        rows = self.conn.execute(
+            "SELECT id, symbol, kind, ex_date, ratio, cash, record_date, payable_date, "
+            "source, available_at FROM corporate_actions "
+            "WHERE ex_date = ? AND available_at <= ? ORDER BY symbol, id",
+            (ex_date.isoformat(), to_iso(as_of)),
+        ).fetchall()
+        return [_action(r) for r in rows]
+
+    def last_bar_on_or_before(self, symbol: str, session: date, as_of: datetime) -> Bar | None:
+        row = self.conn.execute(
+            "SELECT * FROM bars WHERE symbol = ? AND session <= ? AND available_at <= ? "
+            "ORDER BY session DESC LIMIT 1",
+            (symbol, session.isoformat(), to_iso(as_of)),
+        ).fetchone()
+        return _bar(row) if row else None
+
+    def sessions_with_bars(self, symbol: str) -> set[date]:
+        rows = self.conn.execute("SELECT session FROM bars WHERE symbol = ?", (symbol,))
+        return {date.fromisoformat(r[0]) for r in rows}
+
+    def _close_before(self, symbol: str, ex_date: date, as_of: datetime) -> float | None:
+        row = self.conn.execute(
+            "SELECT close FROM bars WHERE symbol = ? AND session < ? AND available_at <= ? "
+            "ORDER BY session DESC LIMIT 1",
+            (symbol, ex_date.isoformat(), to_iso(as_of)),
+        ).fetchone()
+        return float(row[0]) if row else None
+
+
+def bar_problem(b: Bar) -> str | None:
+    """Why a bar is unusable, or None. Prices must be positive and consistent."""
+    if min(b.open, b.high, b.low, b.close) <= 0:
+        return "non-positive price"
+    if b.low > min(b.open, b.close) or b.high < max(b.open, b.close):
+        return "open or close outside the low-high range"
+    if b.volume < 0:
+        return "negative volume"
+    return None
+
+
+def adjust(
+    raw: Sequence[Bar],
+    actions: Sequence[CorporateAction],
+    close_before: Callable[[date], float | None],
+) -> list[Bar]:
+    """Backward-adjust ``raw`` (one symbol, sorted by session) for ``actions``.
+
+    ``close_before(ex_date)`` gives the raw close on the last session before an ex-date, for
+    dividend factors. A dividend with no earlier close cannot be priced and is skipped: it
+    can only matter for sessions before any bar, which are not in ``raw``.
+    """
+    price_factor: list[tuple[date, float]] = []
+    volume_factor: list[tuple[date, float]] = []
+    for ex in sorted({a.ex_date for a in actions}):
+        today = [a for a in actions if a.ex_date == ex]
+        split = 1.0
+        for a in today:
+            if a.kind == "split":
+                assert a.ratio is not None
+                split *= a.ratio
+        f = 1.0 / split
+        cash = sum(a.cash or 0.0 for a in today if a.kind == "cash_dividend")
+        if cash:
+            prev = close_before(ex)
+            if prev is not None:
+                # A dividend declared alongside a split is per new share.
+                per_new_share_prev = prev / split
+                if cash >= per_new_share_prev:
+                    raise ValueError(f"dividend {cash} >= previous close on {ex}")
+                f *= 1.0 - cash / per_new_share_prev
+        price_factor.append((ex, f))
+        volume_factor.append((ex, split))
+
+    out = []
+    for b in raw:
+        pf = _product(f for ex, f in price_factor if ex > b.session)
+        vf = _product(f for ex, f in volume_factor if ex > b.session)
+        out.append(
+            replace(
+                b,
+                open=b.open * pf,
+                high=b.high * pf,
+                low=b.low * pf,
+                close=b.close * pf,
+                vwap=b.vwap * pf if b.vwap is not None else None,
+                volume=b.volume * vf,
+            )
+        )
+    return out
+
+
+def apply_actions_to_holding(
+    shares: float, cash: float, actions: Iterable[CorporateAction]
+) -> tuple[float, float]:
+    """A holding's shares and cash after the actions with today's ex-date.
+
+    Splits scale the share count. A dividend is credited (or, for a short, debited) on the
+    ex-date for the shares held going into it; any dividend that comes with a split is per
+    new share, so splits apply first.
+    """
+    acts = list(actions)
+    if len({a.ex_date for a in acts}) > 1:
+        raise ValueError("actions span more than one ex-date")
+    for a in acts:
+        if a.kind == "split":
+            assert a.ratio is not None
+            shares *= a.ratio
+    for a in acts:
+        if a.kind == "cash_dividend":
+            assert a.cash is not None
+            cash += shares * a.cash
+    return shares, cash
+
+
+def _product(xs: Iterable[float]) -> float:
+    p = 1.0
+    for x in xs:
+        p *= x
+    return p
+
+
+def _bar(r: tuple[object, ...]) -> Bar:
+    return Bar(
+        symbol=str(r[0]),
+        session=date.fromisoformat(str(r[1])),
+        open=float(r[2]),  # type: ignore[arg-type]
+        high=float(r[3]),  # type: ignore[arg-type]
+        low=float(r[4]),  # type: ignore[arg-type]
+        close=float(r[5]),  # type: ignore[arg-type]
+        volume=float(r[6]),  # type: ignore[arg-type]
+        vwap=float(r[7]) if r[7] is not None else None,  # type: ignore[arg-type]
+        trade_count=int(r[8]) if r[8] is not None else None,  # type: ignore[call-overload]
+        source=str(r[9]),
+        available_at=from_iso(str(r[10])),
+    )
+
+
+def _action(r: tuple[object, ...]) -> CorporateAction:
+    return CorporateAction(
+        id=str(r[0]),
+        symbol=str(r[1]),
+        kind=str(r[2]),  # type: ignore[arg-type]
+        ex_date=date.fromisoformat(str(r[3])),
+        ratio=float(r[4]) if r[4] is not None else None,  # type: ignore[arg-type]
+        cash=float(r[5]) if r[5] is not None else None,  # type: ignore[arg-type]
+        record_date=date.fromisoformat(str(r[6])) if r[6] else None,
+        payable_date=date.fromisoformat(str(r[7])) if r[7] else None,
+        source=str(r[8]),
+        available_at=from_iso(str(r[9])),
+    )
+
+
+__all__ = ["Bar", "CorporateAction", "PriceStore", "adjust", "apply_actions_to_holding"]

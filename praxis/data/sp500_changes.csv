@@ -1,0 +1,739 @@
+date,action,ticker,new_ticker,name,source,note
+2010-02-08,remove,ACS,,Affiliated Computer Services,manual,acquired by Xerox; missing from Wikipedia's table
+2010-02-08,add,URBN,,Urban Outfitters,manual,replaced ACS; missing from Wikipedia's table
+2010-02-16,remove,BNI,,Burlington Northern Santa Fe,manual,acquired by Berkshire Hathaway; missing from Wikipedia's table
+2010-02-16,add,BRK.B,,Berkshire Hathaway,manual,replaced BNI; missing from Wikipedia's table
+2010-02-26,remove,RX,,IMS Health,wikipedia,
+2010-03-01,remove,PBG,,Pepsi Bottling Group,manual,acquired by PepsiCo; missing from Wikipedia's table
+2010-03-01,add,DISCA,,Discovery Communications,manual,replaced PBG; missing from Wikipedia's table
+2010-03-01,add,HP,,Helmerich & Payne,wikipedia,date from the snapshots; Wikipedia gives 2010-02-26
+2010-03-15,remove,BDK,,Black & Decker,manual,merged into Stanley Works; missing from Wikipedia's table
+2010-03-15,add,OKE,,ONEOK,manual,replaced BDK; missing from Wikipedia's table
+2010-04-29,remove,BJS,,BJ Services,wikipedia,
+2010-04-30,add,CERN,,Cerner,wikipedia,date from the snapshots; Wikipedia gives 2010-04-29
+2010-06-28,remove,XTO,,XTO Energy,wikipedia,
+2010-06-28,add,KMX,,CarMax,wikipedia,
+2010-07-01,remove,STR,,Questar,wikipedia,date from the snapshots; Wikipedia gives 2010-06-30
+2010-07-01,add,QEP,,QEP Resources,wikipedia,date from the snapshots; Wikipedia gives 2010-06-30
+2010-07-14,add,ACE,,ACE Limited,manual,"Wikipedia lists this addition under CB, the ticker ACE took in 2016"
+2010-07-15,remove,MIL,,Millipore,wikipedia,date from the snapshots; Wikipedia gives 2010-07-14
+2010-08-26,add,TYC,,Tyco International,wikipedia,
+2010-08-27,remove,SII,,Smith International,wikipedia,date from the snapshots; Wikipedia gives 2010-08-26
+2010-11-17,remove,PTV,,Pactiv,wikipedia,
+2010-11-17,add,IR,,Ingersoll-Rand,wikipedia,
+2010-12-17,remove,EK,,Eastman Kodak,wikipedia,
+2010-12-20,remove,KG,,King Pharmaceuticals,wikipedia,date from the snapshots; Wikipedia gives 2010-12-17
+2010-12-20,remove,NYT,,The New York Times Company,wikipedia,date from the snapshots; Wikipedia gives 2010-12-17
+2010-12-20,remove,ODP,,Office Depot,wikipedia,date from the snapshots; Wikipedia gives 2010-12-17
+2010-12-20,add,CVC,,Cablevision,wikipedia,date from the snapshots; Wikipedia gives 2010-12-17
+2010-12-20,add,FFIV,,F5 Networks,wikipedia,date from the snapshots; Wikipedia gives 2010-12-17
+2010-12-20,add,NFLX,,Netflix,wikipedia,date from the snapshots; Wikipedia gives 2010-12-17
+2010-12-20,add,NFX,,Newfield Exploration,wikipedia,date from the snapshots; Wikipedia gives 2010-12-17
+2011-01-04,remove,MDP,,Meredith Corp,wikipedia,date from the snapshots; Wikipedia gives 2011-01-03
+2011-01-04,add,MMI,,Motorola Mobility,wikipedia,date from the snapshots; Wikipedia gives 2011-01-03
+2011-01-18,remove,QLGC,,QLogic,manual,missing from Wikipedia's table
+2011-01-18,add,NE,,Noble Corporation,manual,replaced QLGC; missing from Wikipedia's table
+2011-02-25,add,JOYG,,Joy Global,wikipedia,
+2011-02-28,remove,AYE,,Allegheny Energy,wikipedia,date from the snapshots; Wikipedia gives 2011-02-25
+2011-02-28,rename,JOYG,JOY,Joy Global,manual,"Wikipedia adds Joy Global as JOYG and removes it as JOY; the exact date of the ticker change is not verified, so this date is a label-only approximation"
+2011-03-01,remove,MFE,,McAfee,wikipedia,date from the snapshots; Wikipedia gives 2011-02-28
+2011-03-01,add,COV,,Covidien,wikipedia,date from the snapshots; Wikipedia gives 2011-02-28
+2011-04-01,remove,Q,,Qwest Communications,wikipedia,date from the snapshots; Wikipedia gives 2011-03-31
+2011-04-01,add,EW,,Edwards Lifesciences,wikipedia,date from the snapshots; Wikipedia gives 2011-03-31
+2011-04-04,remove,GENZ,,Genzyme,wikipedia,date from the snapshots; Wikipedia gives 2011-04-01
+2011-04-04,add,BLK,,BlackRock,wikipedia,date from the snapshots; Wikipedia gives 2011-04-01
+2011-04-28,remove,NOVL,,Novell,wikipedia,date from the snapshots; Wikipedia gives 2011-04-27
+2011-04-28,add,CMG,,Chipotle Mexican Grill,wikipedia,date from the snapshots; Wikipedia gives 2011-04-27
+2011-06-01,add,ANR,,Alpha Natural Resources,wikipedia,
+2011-06-02,remove,MEE,,Massey Energy,wikipedia,date from the snapshots; Wikipedia gives 2011-06-01
+2011-06-30,remove,RSH,,RadioShack,wikipedia,
+2011-07-01,add,MPC,,Marathon Oil,wikipedia,date from the snapshots; Wikipedia gives 2011-06-30
+2011-07-06,remove,MI,,Marshall & Ilsley,wikipedia,date from the snapshots; Wikipedia gives 2011-07-05
+2011-07-06,add,ACN,,Accenture,wikipedia,date from the snapshots; Wikipedia gives 2011-07-05
+2011-09-26,remove,NSM,,National Semiconductor,wikipedia,date from the snapshots; Wikipedia gives 2011-09-23
+2011-09-26,add,MOS,,The Mosaic Company,wikipedia,date from the snapshots; Wikipedia gives 2011-09-23
+2011-10-14,remove,CEPH,,Cephalon,wikipedia,
+2011-10-17,add,TEL,,TE Connectivity,wikipedia,date from the snapshots; Wikipedia gives 2011-10-14
+2011-11-01,remove,ITT,,ITT,wikipedia,date from the snapshots; Wikipedia gives 2011-10-31
+2011-11-01,add,XYL,,Xylem,wikipedia,date from the snapshots; Wikipedia gives 2011-10-31
+2011-11-23,remove,JNS,,Janus Capital Group,wikipedia,date from the snapshots; Wikipedia gives 2011-11-18
+2011-11-23,add,CBE,,Cooper Industries,wikipedia,date from the snapshots; Wikipedia gives 2011-11-18
+2011-12-12,remove,GAS,,Nicor Gas,wikipedia,
+2011-12-13,add,GAS,,AGL Resources.,wikipedia,date from the snapshots; Wikipedia gives 2011-12-12
+2011-12-16,remove,WFR,,MEMC Electronic Materials,wikipedia,
+2011-12-19,remove,AKS,,AK Steel,wikipedia,date from the snapshots; Wikipedia gives 2011-12-16
+2011-12-19,remove,MWW,,Monster Worldwide,wikipedia,date from the snapshots; Wikipedia gives 2011-12-16
+2011-12-19,add,BWA,,BorgWarner,wikipedia,date from the snapshots; Wikipedia gives 2011-12-16
+2011-12-19,add,DLTR,,Dollar Tree,wikipedia,date from the snapshots; Wikipedia gives 2011-12-16
+2011-12-19,add,PRGO,,Perrigo,wikipedia,date from the snapshots; Wikipedia gives 2011-12-16
+2011-12-21,remove,TLAB,,Tellabs,wikipedia,date from the snapshots; Wikipedia gives 2011-12-20
+2011-12-21,add,TRIP,,TripAdvisor,wikipedia,date from the snapshots; Wikipedia gives 2011-12-20
+2012-01-03,remove,CPWR,,Compuware,wikipedia,date from the snapshots; Wikipedia gives 2011-12-31
+2012-01-03,add,WPX,,WPX Energy,wikipedia,date from the snapshots; Wikipedia gives 2011-12-31
+2012-03-13,remove,CEG,,Constellation Energy Group,wikipedia,
+2012-03-13,add,CCI,,Crown Castle,wikipedia,
+2012-04-02,remove,MHS,,Medco Health Solutions,wikipedia,date from the snapshots; Wikipedia gives 2012-04-03
+2012-04-04,add,FOSL,,Fossil Group,wikipedia,date from the snapshots; Wikipedia gives 2012-04-03
+2012-04-23,remove,SVU,,Supervalu,wikipedia,
+2012-04-23,add,PSX,,Phillips 66,wikipedia,
+2012-05-17,remove,EP,,El Paso Corporation,wikipedia,
+2012-05-17,add,KMI,,Kinder Morgan,wikipedia,
+2012-05-22,remove,MMI,,Motorola Mobility,wikipedia,date from the snapshots; Wikipedia gives 2012-05-21
+2012-05-25,add,ALXN,,Alexion Pharmaceuticals,wikipedia,date from the snapshots; Wikipedia gives 2012-05-21
+2012-06-05,remove,NVLS,,Novellus Systems,wikipedia,
+2012-06-05,add,LRCX,,Lam Research,wikipedia,
+2012-06-29,remove,SLE,,Sara Lee Corporation,wikipedia,
+2012-06-29,add,MNST,,Monster Beverage,wikipedia,
+2012-07-02,remove,PGN,,Progress Energy,wikipedia,
+2012-07-02,add,STX,,Seagate Technology,wikipedia,
+2012-07-27,remove,GR,,Goodrich Corporation,wikipedia,date from the snapshots; Wikipedia gives 2012-07-31
+2012-07-31,add,ESV,,Ensco plc,wikipedia,
+2012-09-05,remove,SHLD,,Sears Holdings,wikipedia,
+2012-09-05,add,LYB,,LyondellBasell,wikipedia,
+2012-10-01,remove,DV,,DeVry,wikipedia,
+2012-10-01,remove,LXK,,Lexmark,wikipedia,
+2012-10-01,add,PNR,,Pentair,wikipedia,
+2012-10-02,remove,ANR,,Alpha Natural Resources,wikipedia,
+2012-10-02,remove,KFT,,Kraft Foods,wikipedia,
+2012-10-02,add,ADT,,ADT,wikipedia,date from the snapshots; Wikipedia gives 2012-10-01
+2012-10-02,add,KRFT,,Kraft Foods,wikipedia,
+2012-10-02,add,MDLZ,,Mondelez,wikipedia,
+2012-10-05,remove,SUN,,Sunoco,wikipedia,date from the snapshots; Wikipedia gives 2012-10-10
+2012-10-05,add,PETM,,PetSmart,wikipedia,date from the snapshots; Wikipedia gives 2012-10-10
+2012-12-03,remove,CBE,,Cooper Industries,wikipedia,
+2012-12-03,add,DG,,Dollar General,wikipedia,
+2012-12-12,remove,RRD,,RR Donnelley,wikipedia,date from the snapshots; Wikipedia gives 2012-12-11
+2012-12-12,add,GRMN,,Garmin,wikipedia,date from the snapshots; Wikipedia gives 2012-12-11
+2012-12-21,add,DLPH,,Delphi Automotive,wikipedia,
+2012-12-24,remove,TIE,,Titanium Metals,wikipedia,date from the snapshots; Wikipedia gives 2012-12-21
+2013-01-02,remove,FII,,Federated Investors,wikipedia,
+2013-01-02,add,ABBV,,AbbVie,wikipedia,
+2013-01-24,rename,WPI,ACT,Actavis,manual,Watson Pharmaceuticals renamed Actavis
+2013-02-14,remove,BIG,,Big Lots,wikipedia,date from the snapshots; Wikipedia gives 2013-02-15
+2013-02-14,add,PVH,,PVH,wikipedia,date from the snapshots; Wikipedia gives 2013-02-15
+2013-04-30,remove,PCS,,MetroPCS,wikipedia,
+2013-05-01,add,REGN,,Regeneron Pharmaceuticals,wikipedia,date from the snapshots; Wikipedia gives 2013-04-30
+2013-05-07,remove,CVH,,Coventry Health Care,wikipedia,date from the snapshots; Wikipedia gives 2013-05-08
+2013-05-09,add,MAC,,Macerich,wikipedia,date from the snapshots; Wikipedia gives 2013-05-08
+2013-05-24,remove,DF,,Dean Foods,wikipedia,date from the snapshots; Wikipedia gives 2013-05-23
+2013-05-24,add,KSU,,Kansas City Southern,wikipedia,date from the snapshots; Wikipedia gives 2013-05-23
+2013-06-07,remove,HNZ,,Heinz,wikipedia,date from the snapshots; Wikipedia gives 2013-06-06
+2013-06-07,add,GM,,General Motors,wikipedia,date from the snapshots; Wikipedia gives 2013-06-06
+2013-06-24,remove,FHN,,First Horizon,wikipedia,date from the snapshots; Wikipedia gives 2013-06-21
+2013-06-24,add,ZTS,,Zoetis,wikipedia,date from the snapshots; Wikipedia gives 2013-06-21
+2013-07-01,remove,APOL,,Apollo Education Group,wikipedia,
+2013-07-01,rename,NWSA,FOXA,21st Century Fox,manual,the old News Corp renamed 21st Century Fox when it spun off the new News Corp
+2013-07-01,add,NWSA,,News Corp,manual,the new News Corp took the NWSA ticker; Wikipedia names this row 21st Century Fox
+2013-07-09,remove,S,,Sprint Nextel,wikipedia,date from the snapshots; Wikipedia gives 2013-07-08
+2013-07-09,add,NLSN,,Nielsen Holdings,wikipedia,date from the snapshots; Wikipedia gives 2013-07-08
+2013-09-11,remove,BMC,,BMC Software,wikipedia,date from the snapshots; Wikipedia gives 2013-09-10
+2013-09-11,add,DAL,,Delta Air Lines,wikipedia,date from the snapshots; Wikipedia gives 2013-09-10
+2013-09-20,remove,SAI,,SAIC,wikipedia,
+2013-09-23,remove,AMD,,Advanced Micro Devices,wikipedia,date from the snapshots; Wikipedia gives 2013-09-20
+2013-09-23,add,AME,,Ametek,wikipedia,date from the snapshots; Wikipedia gives 2013-09-20
+2013-09-23,add,VRTX,,Vertex Pharmaceuticals,wikipedia,date from the snapshots; Wikipedia gives 2013-09-20
+2013-10-29,remove,DELL,,Dell,wikipedia,
+2013-10-29,add,RIG,,Transocean,wikipedia,
+2013-11-13,remove,NYX,,NYSE Euronext,wikipedia,
+2013-11-13,add,KORS,,Michael Kors,wikipedia,
+2013-12-02,remove,JCP,,JCPenney,wikipedia,
+2013-12-02,add,ALLE,,Allegion,wikipedia,
+2013-12-09,remove,MOLX,,Molex,wikipedia,date from the snapshots; Wikipedia gives 2013-12-10
+2013-12-10,add,GGP,,General Growth Properties,wikipedia,
+2013-12-23,remove,ANF,,Abercrombie & Fitch,wikipedia,
+2013-12-23,remove,JDSU,,JDS Uniphase,wikipedia,
+2013-12-23,remove,TER,,Teradyne,wikipedia,
+2013-12-23,add,ADS,,Alliance Data Systems,wikipedia,
+2013-12-23,add,FB,,Facebook,wikipedia,
+2013-12-23,add,MHK,,Mohawk Industries,wikipedia,
+2014-01-24,remove,LIFE,,Life Technologies,wikipedia,
+2014-01-24,add,TSCO,,Tractor Supply,wikipedia,
+2014-03-24,remove,WPX,,WPX Energy,wikipedia,date from the snapshots; Wikipedia gives 2014-03-21
+2014-03-24,add,GMCR,,Keurig Green Mountain,wikipedia,date from the snapshots; Wikipedia gives 2014-03-21
+2014-04-02,remove,CLF,,Cliffs Natural Resources,wikipedia,
+2014-04-02,add,ESS,,Essex Property Trust,wikipedia,
+2014-04-03,rename,GOOG,GOOGL,Google Class A,manual,class A moved from GOOG to GOOGL when the class C shares were issued
+2014-04-03,add,GOOG,,Google Class C,manual,new class C shares took the GOOG ticker
+2014-05-01,remove,BEAM,,Suntory Global Spirits,wikipedia,
+2014-05-01,remove,SLM,,SLM Corporation,wikipedia,
+2014-05-01,add,NAVI,,Navient,wikipedia,
+2014-05-01,add,UA,,Under Armour,wikipedia,
+2014-05-07,remove,LSI,,LSI Corporation,wikipedia,date from the snapshots; Wikipedia gives 2014-05-08
+2014-05-08,add,AVGO,,Avago Technologies,wikipedia,
+2014-06-20,remove,IGT,,International Game Technology,wikipedia,
+2014-06-20,add,XEC,,Cimarex Energy,wikipedia,
+2014-07-01,remove,FRX,,Forest Laboratories,wikipedia,
+2014-07-01,add,AMG,,Affiliated Managers Group,wikipedia,
+2014-07-02,remove,X,,United States Steel,wikipedia,
+2014-07-02,add,MLM,,Martin Marietta,wikipedia,
+2014-08-07,add,DISCK,,Discovery Communications,wikipedia,date from the snapshots; Wikipedia gives 2014-08-06
+2014-08-19,remove,RDC,,Rowan Companies,wikipedia,date from the snapshots; Wikipedia gives 2014-08-18
+2014-08-19,add,MNK,,Mallinckrodt,wikipedia,date from the snapshots; Wikipedia gives 2014-08-18
+2014-09-20,remove,BTU,,Peabody Energy,wikipedia,
+2014-09-22,remove,GHC,,Graham Holdings,wikipedia,date from the snapshots; Wikipedia gives 2014-09-20
+2014-09-22,add,UHS,,Universal Health Services,wikipedia,date from the snapshots; Wikipedia gives 2014-09-20
+2014-09-22,add,URI,,United Rentals,wikipedia,date from the snapshots; Wikipedia gives 2014-09-20
+2014-11-05,remove,JBL,,Jabil Circuit,wikipedia,
+2014-11-05,add,LVLT,,Level 3 Communications,wikipedia,
+2014-12-05,remove,BMS,,Bemis Company,wikipedia,
+2014-12-05,add,RCL,,Royal Caribbean Cruises,wikipedia,
+2015-01-27,remove,COV,,Covidien,wikipedia,
+2015-01-27,remove,SWY,,Safeway,wikipedia,
+2015-01-27,add,ENDP,,Endo International,wikipedia,
+2015-01-27,add,HCA,,HCA Holdings,wikipedia,
+2015-03-12,remove,PETM,,PetSmart,wikipedia,
+2015-03-12,add,SWKS,,Skyworks,wikipedia,
+2015-03-17,remove,CFN,,Carefusion,wikipedia,date from the snapshots; Wikipedia gives 2015-03-18
+2015-03-18,add,HSIC,,Henry Schein,wikipedia,
+2015-03-23,remove,AGN,,Allergan,wikipedia,
+2015-03-23,remove,AVP,,Avon Products,wikipedia,
+2015-03-23,remove,DNR,,Denbury Resources,wikipedia,
+2015-03-23,remove,NBR,,Nabors Industries,wikipedia,
+2015-03-23,add,AAL,,American Airlines Group,wikipedia,
+2015-03-23,add,EQIX,,Equinix,wikipedia,
+2015-03-23,add,HBI,,Hanesbrands,wikipedia,
+2015-03-23,add,SLG,,SL Green Realty,wikipedia,
+2015-04-07,remove,WIN,,Windstream Communications,wikipedia,
+2015-04-07,add,O,,Realty Income Corporation,wikipedia,
+2015-06-12,remove,LO,,Lorillard Tobacco Company,wikipedia,date from the snapshots; Wikipedia gives 2015-06-11
+2015-06-12,add,QRVO,,Qorvo,wikipedia,date from the snapshots; Wikipedia gives 2015-06-11
+2015-06-15,rename,ACT,AGN,Allergan plc,manual,"Actavis renamed Allergan after acquiring the old Allergan (AGN, removed 2015-03-23)"
+2015-06-30,remove,TEG,,Integrys Energy Group,wikipedia,date from the snapshots; Wikipedia gives 2015-07-01
+2015-07-01,remove,QEP,,QEP Resources,wikipedia,
+2015-07-01,add,BXLT,,Baxalta,wikipedia,
+2015-07-01,add,JBHT,,J.B. Hunt,wikipedia,
+2015-07-02,remove,ATI,,Allegheny Technologies,wikipedia,
+2015-07-02,rename,MWV,WRK,,fja05680,ticker change inferred from snapshots
+2015-07-02,add,CPGX,,Columbia Pipeline Group,wikipedia,
+2015-07-06,remove,KRFT,,Kraft Foods,wikipedia,
+2015-07-06,add,KHC,,Kraft Heinz,wikipedia,
+2015-07-07,remove,FDO,,Family Dollar,wikipedia,date from the snapshots; Wikipedia gives 2015-07-08
+2015-07-09,add,AAP,,Advance Auto Parts,wikipedia,date from the snapshots; Wikipedia gives 2015-07-08
+2015-07-20,remove,NE,,Noble Corporation,wikipedia,
+2015-07-20,add,PYPL,,PayPal,wikipedia,
+2015-07-27,remove,DTV,,DirecTV,wikipedia,date from the snapshots; Wikipedia gives 2015-07-29
+2015-07-29,add,SIG,,Signet Jewelers,wikipedia,
+2015-08-31,remove,PLL,,Pall Corporation,wikipedia,date from the snapshots; Wikipedia gives 2015-08-28
+2015-08-31,add,ATVI,,Activision Blizzard,wikipedia,date from the snapshots; Wikipedia gives 2015-08-28
+2015-09-03,remove,HSP,,Hospira,wikipedia,date from the snapshots; Wikipedia gives 2015-09-02
+2015-09-03,add,UAL,,United Continental Holdings,wikipedia,date from the snapshots; Wikipedia gives 2015-09-02
+2015-09-21,add,CMCSK,,Comcast Class K Special,wikipedia,date from the snapshots; Wikipedia gives 2015-09-18
+2015-09-21,add,FOX,,Twenty-First Century Fox Class B,wikipedia,date from the snapshots; Wikipedia gives 2015-09-18
+2015-09-21,add,NWS,,News Corporation Class B,wikipedia,date from the snapshots; Wikipedia gives 2015-09-18
+2015-10-08,remove,JOY,,Joy Global,wikipedia,date from the snapshots; Wikipedia gives 2015-10-07
+2015-10-08,add,VRSK,,Verisk Analytics,wikipedia,date from the snapshots; Wikipedia gives 2015-10-07
+2015-11-02,remove,HCBK,,Hudson City Bancorp,wikipedia,
+2015-11-02,add,HPE,,Hewlett Packard Enterprise,wikipedia,
+2015-11-18,remove,GNW,,Genworth Financial,wikipedia,
+2015-11-18,remove,SIAL,,Sigma-Aldrich,wikipedia,date from the snapshots; Wikipedia gives 2015-11-19
+2015-11-18,add,SYF,,Synchrony Financial,wikipedia,
+2015-11-19,add,ILMN,,Illumina,wikipedia,
+2015-11-30,add,CSRA,,CSRA,wikipedia,date from the snapshots; Wikipedia gives 2015-12-01
+2015-12-01,remove,CSC,,Computer Sciences Corporation,wikipedia,
+2015-12-14,remove,CMCSK,,Comcast Series K,wikipedia,date from the snapshots; Wikipedia gives 2015-12-15
+2015-12-28,remove,ALTR,,Altera,wikipedia,date from the snapshots; Wikipedia gives 2015-12-29
+2015-12-29,add,CHD,,Church & Dwight,wikipedia,
+2016-01-05,remove,FOSL,,Fossil Group,wikipedia,
+2016-01-05,add,WLTW,,Willis Towers Watson,wikipedia,
+2016-01-19,remove,CB,,Chubb Corporation,manual,"the old Chubb Corporation, acquired by ACE; Wikipedia lists it under ACE"
+2016-01-19,rename,ACE,CB,Chubb Limited,manual,ACE renamed Chubb after the acquisition; date approximate
+2016-01-19,add,EXR,,Extra Space Storage,wikipedia,
+2016-02-01,remove,BRCM,,Broadcom Corporation,wikipedia,
+2016-02-01,remove,PCP,,Precision Castparts Corporation,wikipedia,
+2016-02-01,add,CFG,,Citizens,wikipedia,
+2016-02-01,add,FRT,,Federal Realty Investment Trust,wikipedia,
+2016-02-22,remove,PCL,,Plum Creek Timber,wikipedia,
+2016-02-22,add,CXO,,Concho Resources,wikipedia,
+2016-03-03,remove,GMCR,,Keurig Green Mountain,wikipedia,date from the snapshots; Wikipedia gives 2016-03-07
+2016-03-04,remove,CNX,,Consol Energy,wikipedia,
+2016-03-04,add,AWK,,American Water Works,wikipedia,
+2016-03-07,add,UDR,,UDR,wikipedia,
+2016-03-24,remove,POM,,Pepco Holdings,wikipedia,date from the snapshots; Wikipedia gives 2016-03-30
+2016-03-30,remove,ESV,,Ensco,wikipedia,
+2016-03-30,add,CNC,,Centene Corporation,wikipedia,
+2016-03-30,add,HOLX,,Hologic,wikipedia,
+2016-04-04,remove,CAM,,Cameron International,wikipedia,
+2016-04-04,add,FL,,Foot Locker,wikipedia,
+2016-04-08,rename,UA,UAA,Under Armour Class A,manual,class A moved from UA to UAA when the class C shares were issued
+2016-04-08,add,UA,,Under Armour Class C,manual,new class C shares took the UA ticker
+2016-04-18,remove,THC,,Tenet Healthcare,wikipedia,
+2016-04-18,add,ULTA,,Ulta Beauty,wikipedia,
+2016-04-25,remove,GME,,GameStop,wikipedia,
+2016-04-25,add,GPN,,Global Payments,wikipedia,
+2016-05-02,remove,ADT,,ADT,wikipedia,date from the snapshots; Wikipedia gives 2016-05-03
+2016-05-03,add,AYI,,Acuity Brands,wikipedia,
+2016-05-12,remove,SNDK,,SanDisk,wikipedia,date from the snapshots; Wikipedia gives 2016-05-13
+2016-05-13,add,ALK,,Alaska Air Group,wikipedia,
+2016-05-18,remove,TWC,,Time Warner Cable,wikipedia,
+2016-05-18,add,DLR,,Digital Realty,wikipedia,
+2016-05-23,remove,ARG,,Airgas,wikipedia,
+2016-05-23,add,LKQ,,LKQ Corporation,wikipedia,
+2016-05-31,remove,CCE,,Coca-Cola Enterprises,wikipedia,
+2016-05-31,add,AJG,,Arthur J. Gallagher & Co.,wikipedia,
+2016-06-03,remove,BXLT,,Baxalta,wikipedia,
+2016-06-03,add,TDG,,TransDigm Group,wikipedia,
+2016-06-21,remove,CVC,,Cablevision Systems,wikipedia,date from the snapshots; Wikipedia gives 2016-06-22
+2016-06-24,add,FBHS,,Fortune Brands Home & Security,wikipedia,date from the snapshots; Wikipedia gives 2016-06-22
+2016-07-01,remove,CPGX,,Columbia Pipeline Group,wikipedia,date from the snapshots; Wikipedia gives 2016-07-05
+2016-07-01,remove,GAS,,AGL Resources,wikipedia,
+2016-07-01,remove,TE,,TECO Energy,wikipedia,
+2016-07-01,add,ALB,,Albemarle Corporation,wikipedia,
+2016-07-01,add,LNT,,Alliant Energy Corp,wikipedia,
+2016-07-05,add,FTV,,Fortive Corp,wikipedia,
+2016-09-06,remove,TYC,,Tyco International,wikipedia,
+2016-09-06,add,MTD,,Mettler Toledo,wikipedia,
+2016-09-07,remove,EMC,,EMC Corporation,wikipedia,date from the snapshots; Wikipedia gives 2016-09-08
+2016-09-08,add,CHTR,,Charter Communications,wikipedia,
+2016-09-23,remove,HOT,,Starwood Hotels and Resorts,wikipedia,date from the snapshots; Wikipedia gives 2016-09-22
+2016-09-23,add,COO,,The Cooper Companies,wikipedia,date from the snapshots; Wikipedia gives 2016-09-22
+2016-10-03,remove,DO,,Diamond Offshore Drilling,wikipedia,date from the snapshots; Wikipedia gives 2016-09-30
+2016-10-03,add,COTY,,Coty,wikipedia,date from the snapshots; Wikipedia gives 2016-09-30
+2016-11-01,remove,AA,,Alcoa,wikipedia,
+2016-11-01,add,ARNC,,Arconic,wikipedia,
+2016-12-02,remove,LM,,Legg Mason,wikipedia,
+2016-12-02,remove,OI,,Owens-Illinois,wikipedia,
+2016-12-02,add,EVHC,,Envision Healthcare,wikipedia,
+2016-12-02,add,MAA,,Mid-America Apartments,wikipedia,
+2017-01-05,remove,STJ,,St Jude Medical,wikipedia,
+2017-01-05,add,IDXX,,Idexx Laboratories,wikipedia,
+2017-02-27,remove,SE,,Spectra Energy,wikipedia,date from the snapshots; Wikipedia gives 2017-02-28
+2017-02-28,add,INCY,,Incyte,wikipedia,
+2017-03-01,remove,PBI,,Pitney Bowes,wikipedia,
+2017-03-01,add,CBOE,,Cboe Holdings,wikipedia,
+2017-03-02,remove,ENDP,,Endo International,wikipedia,
+2017-03-02,add,REG,,Regency Centers,wikipedia,
+2017-03-13,remove,HAR,,Harman International,wikipedia,date from the snapshots; Wikipedia gives 2017-03-16
+2017-03-13,remove,LLTC,,Linear Technology,wikipedia,
+2017-03-13,add,DISH,,Dish Network,wikipedia,
+2017-03-16,add,SNPS,,Synopsys,wikipedia,
+2017-03-20,remove,FSLR,,First Solar,wikipedia,
+2017-03-20,remove,FTR,,Frontier Communications,wikipedia,
+2017-03-20,remove,URBN,,Urban Outfitters,wikipedia,
+2017-03-20,add,AMD,,Advanced Micro Devices,wikipedia,
+2017-03-20,add,ARE,,Alexandria Real Estate Equities,wikipedia,
+2017-03-20,add,RJF,,Raymond James Financial,wikipedia,
+2017-04-04,remove,SWN,,Southwestern Energy,wikipedia,
+2017-04-04,add,DXC,,DXC Technology,wikipedia,
+2017-04-05,remove,DNB,,Dun & Bradstreet,wikipedia,
+2017-04-05,add,IT,,Gartner,wikipedia,
+2017-06-02,remove,TGNA,,Tegna,wikipedia,
+2017-06-02,add,INFO,,IHS Markit,wikipedia,
+2017-06-15,remove,MJN,,Mead Johnson,wikipedia,date from the snapshots; Wikipedia gives 2017-06-19
+2017-06-19,remove,R,,Ryder System,wikipedia,
+2017-06-19,remove,TDC,,Teradata,wikipedia,
+2017-06-19,remove,YHOO,,Yahoo!,wikipedia,
+2017-06-19,add,ALGN,,Align Technology,wikipedia,
+2017-06-19,add,ANSS,,Ansys,wikipedia,
+2017-06-19,add,HLT,,Hilton,wikipedia,
+2017-06-19,add,RE,,Everest Re,wikipedia,
+2017-07-07,remove,BHI,,Baker Hughes,wikipedia,
+2017-07-07,add,BHGE,,"Baker Hughes, a GE company",manual,"Wikipedia lists this addition under BKR, the ticker taken in 2019"
+2017-07-25,remove,RAI,,Reynolds American,wikipedia,date from the snapshots; Wikipedia gives 2017-07-26
+2017-07-26,remove,BBBY,,Bed Bath & Beyond,wikipedia,
+2017-07-26,remove,MNK,,Mallinckrodt,wikipedia,
+2017-07-26,remove,MUR,,Murphy Oil,wikipedia,
+2017-07-26,remove,RIG,,Transocean,wikipedia,
+2017-07-26,add,AOS,,A. O. Smith,wikipedia,
+2017-07-26,add,DRE,,Duke Realty,wikipedia,
+2017-07-26,add,MGM,,MGM Resorts International,wikipedia,
+2017-07-26,add,PKG,,Packaging Corporation of America,wikipedia,
+2017-07-26,add,RMD,,ResMed,wikipedia,
+2017-08-07,add,BHF,,Brighthouse Financial,wikipedia,date from the snapshots; Wikipedia gives 2017-08-08
+2017-08-08,remove,AN,,AutoNation,wikipedia,
+2017-08-28,remove,WFM,,Whole Foods Market,wikipedia,date from the snapshots; Wikipedia gives 2017-08-29
+2017-08-29,add,Q,,QuintilesIMS,wikipedia,
+2017-09-01,remove,DD,,DuPont,wikipedia,
+2017-09-01,remove,DOW,,Dow Chemical Company,wikipedia,
+2017-09-01,add,DWDP,,DuPont,wikipedia,
+2017-09-01,add,SBAC,,SBA Communications,wikipedia,
+2017-09-13,remove,SPLS,,Staples,wikipedia,date from the snapshots; Wikipedia gives 2017-09-18
+2017-09-18,add,CDNS,,Cadence Design Systems,wikipedia,
+2017-10-13,remove,LVLT,,Level 3 Communications,wikipedia,
+2017-10-13,add,NCLH,,Norwegian Cruise Line Holdings,wikipedia,
+2017-11-15,remove,Q,,QuintilesIMS,wikipedia,
+2017-11-15,add,IQV,,IQVIA,wikipedia,
+2017-12-05,rename,DLPH,APTV,Aptiv,manual,Delphi Automotive renamed Aptiv after spinning off Delphi Technologies
+2017-12-29,remove,BCR,,CR Bard,wikipedia,date from the snapshots; Wikipedia gives 2018-01-03
+2018-01-03,add,HII,,Huntington Ingalls Industries,wikipedia,
+2018-03-07,remove,SNI,,Scripps Networks Interactive,wikipedia,
+2018-03-07,add,IPGP,,IPG Photonics,wikipedia,
+2018-03-19,remove,CHK,,Chesapeake Energy,wikipedia,
+2018-03-19,remove,PDCO,,Patterson Companies,wikipedia,
+2018-03-19,remove,SIG,,Signet Jewelers,wikipedia,
+2018-03-19,add,NKTR,,Nektar Therapeutics,wikipedia,
+2018-03-19,add,SIVB,,SVB Financial Group,wikipedia,
+2018-03-19,add,TTWO,,Take-Two Interactive,wikipedia,
+2018-04-04,remove,CSRA,,CSRA,wikipedia,
+2018-04-04,add,MSCI,,MSCI,wikipedia,
+2018-05-31,remove,WYN,,Wyndham Worldwide,wikipedia,
+2018-05-31,add,ABMD,,Abiomed,wikipedia,
+2018-06-05,remove,NAVI,,Navient,wikipedia,
+2018-06-05,add,EVRG,,Evergy,wikipedia,
+2018-06-07,remove,MON,,Monsanto,wikipedia,
+2018-06-07,add,TWTR,,Twitter,wikipedia,
+2018-06-15,remove,TWX,,Time Warner,wikipedia,date from the snapshots; Wikipedia gives 2018-06-20
+2018-06-18,remove,AYI,,Acuity Brands,wikipedia,
+2018-06-18,remove,RRC,,Range Resources,wikipedia,
+2018-06-18,add,BR,,Broadridge Financial Solutions,wikipedia,
+2018-06-18,add,HFC,,HollyFrontier,wikipedia,
+2018-06-20,add,FLT,,FleetCor Technologies,wikipedia,
+2018-07-02,remove,DPS,,Dr Pepper Snapple Group,wikipedia,
+2018-07-02,add,CPRT,,Copart,wikipedia,
+2018-08-28,remove,GGP,,GGP Inc.,wikipedia,
+2018-08-28,add,ANET,,Arista Networks,wikipedia,
+2018-09-12,remove,XL,,XL Group,wikipedia,date from the snapshots; Wikipedia gives 2018-09-14
+2018-09-17,add,WCG,,WellCare,wikipedia,date from the snapshots; Wikipedia gives 2018-09-14
+2018-10-01,remove,ANDV,,Andeavor,wikipedia,
+2018-10-01,add,ROL,,Rollins,wikipedia,
+2018-10-11,remove,EVHC,,Envision Healthcare,wikipedia,
+2018-10-11,add,FTNT,,Fortinet,wikipedia,
+2018-10-31,rename,PX,LIN,Linde,manual,Linde plc replaced Praxair on completion of their merger; the snapshots drop PX on 2018-10-31 but only show LIN from 2018-11-06
+2018-11-06,remove,CA,,CA Technologies,wikipedia,
+2018-11-06,add,KEYS,,Keysight,wikipedia,
+2018-11-13,remove,EQT,,EQT Corporation,wikipedia,
+2018-11-13,add,JKHY,,Jack Henry & Associates,wikipedia,
+2018-11-27,remove,COL,,Rockwell Collins,wikipedia,date from the snapshots; Wikipedia gives 2018-12-03
+2018-11-29,remove,AET,,Aetna,wikipedia,date from the snapshots; Wikipedia gives 2018-12-03
+2018-12-03,remove,SRCL,,Stericycle,wikipedia,
+2018-12-03,add,FANG,,Diamondback Energy,wikipedia,
+2018-12-03,add,LW,,Lamb Weston,wikipedia,
+2018-12-03,add,MXIM,,Maxim Integrated,wikipedia,
+2018-12-21,remove,ESRX,,Express Scripts,wikipedia,date from the snapshots; Wikipedia gives 2018-12-24
+2018-12-24,add,CE,,Celanese,wikipedia,
+2019-01-02,remove,SCG,,SCANA,wikipedia,
+2019-01-02,rename,KORS,CPRI,Capri Holdings,manual,Michael Kors Holdings renamed Capri Holdings
+2019-01-02,add,FRC,,First Republic Bank,wikipedia,
+2019-01-18,remove,PCG,,Pacific Gas & Electric Company,wikipedia,
+2019-01-18,add,TFX,,Teleflex,wikipedia,
+2019-02-15,remove,NFX,,Newfield Exploration,wikipedia,
+2019-02-15,add,ATO,,Atmos Energy,wikipedia,
+2019-02-27,remove,GT,,The Goodyear Tire & Rubber Company,wikipedia,
+2019-02-27,add,WAB,,Wabtec,wikipedia,
+2019-03-19,rename,FOX,TFCF,21st Century Fox Class B,manual,as for FOXA
+2019-03-19,rename,FOXA,TFCFA,21st Century Fox Class A,manual,21st Century Fox gave up FOXA/FOX to the new Fox Corporation; date approximate (on or before Fox Corporation's addition)
+2019-03-19,add,FOX,,Fox Corporation,wikipedia,
+2019-03-19,add,FOXA,,Fox Corporation,wikipedia,
+2019-03-20,remove,TFCF,,21st Century Fox,wikipedia,
+2019-03-20,remove,TFCFA,,21st Century Fox,wikipedia,
+2019-04-02,remove,BHF,,Brighthouse Financial,wikipedia,
+2019-04-02,add,DOW,,Dow,wikipedia,
+2019-06-03,remove,DWDP,,DuPont,wikipedia,
+2019-06-03,remove,FLR,,Fluor Corporation,wikipedia,
+2019-06-03,add,CTVA,,Corteva,wikipedia,
+2019-06-03,add,DD,,DuPont,wikipedia,
+2019-06-07,remove,MAT,,Mattel,wikipedia,
+2019-06-07,add,AMCR,,Amcor,wikipedia,date from the snapshots; Wikipedia gives 2019-06-11
+2019-06-07,add,BMS,,Bemis,wikipedia,
+2019-06-11,remove,BMS,,Bemis,wikipedia,
+2019-07-01,remove,LLL,,L3 Technologies,wikipedia,
+2019-07-01,rename,HRS,LHX,L3Harris Technologies,manual,Harris renamed L3Harris after merging with L3
+2019-07-01,add,MKTX,,MarketAxess,wikipedia,
+2019-07-15,remove,RHT,,Red Hat,wikipedia,
+2019-07-15,add,TMUS,,T-Mobile US,wikipedia,
+2019-08-08,rename,TMK,GL,,fja05680,ticker change inferred from snapshots
+2019-08-09,remove,APC,,Anadarko Petroleum,wikipedia,
+2019-08-09,remove,FL,,Foot Locker,wikipedia,
+2019-08-09,add,IEX,,IDEX Corporation,wikipedia,
+2019-08-09,add,LDOS,,Leidos,wikipedia,
+2019-09-23,remove,TSS,,TSYS,wikipedia,
+2019-09-23,add,CDW,,CDW,wikipedia,
+2019-09-26,remove,JEF,,Jefferies Financial Group,wikipedia,
+2019-09-26,add,NVR,,NVR,wikipedia,
+2019-10-03,remove,NKTR,,Nektar Therapeutics,wikipedia,
+2019-10-03,add,LVS,,Las Vegas Sands,wikipedia,
+2019-10-18,rename,BHGE,BKR,Baker Hughes,manual,BHGE changed ticker to BKR
+2019-11-05,rename,HCP,PEAK,Healthpeak Properties,manual,HCP renamed Healthpeak; date from the snapshots
+2019-11-05,rename,SYMC,NLOK,NortonLifeLock,manual,Symantec renamed NortonLifeLock; date from the snapshots
+2019-11-21,remove,CELG,,Celgene,wikipedia,
+2019-11-21,add,NOW,,ServiceNow,wikipedia,
+2019-12-05,remove,VIAB,,Viacom,wikipedia,
+2019-12-05,rename,CBS,VIAC,,fja05680,ticker change inferred from snapshots
+2019-12-05,add,WRB,,W. R. Berkley Corporation,wikipedia,
+2019-12-09,remove,STI,,SunTrust Banks,wikipedia,
+2019-12-09,rename,BBT,TFC,,fja05680,ticker change inferred from snapshots
+2019-12-09,add,ODFL,,Old Dominion Freight Line,wikipedia,
+2019-12-10,rename,JEC,J,,fja05680,ticker change inferred from snapshots
+2019-12-23,remove,AMG,,Affiliated Managers Group,wikipedia,
+2019-12-23,remove,MAC,,Macerich,wikipedia,
+2019-12-23,remove,TRIP,,TripAdvisor,wikipedia,
+2019-12-23,add,LYV,,Live Nation Entertainment,wikipedia,
+2019-12-23,add,STE,,Steris,wikipedia,
+2019-12-23,add,ZBRA,,Zebra Technologies,wikipedia,
+2020-01-28,remove,WCG,,WellCare,wikipedia,
+2020-01-28,add,PAYC,,Paycom,wikipedia,
+2020-03-03,remove,XEC,,Cimarex Energy,wikipedia,
+2020-03-03,rename,IR,TT,Trane Technologies,manual,"Ingersoll-Rand plc renamed Trane Technologies, and the IR ticker passed to the former Gardner Denver, added the same day"
+2020-03-03,add,IR,,Ingersoll Rand,wikipedia,
+2020-04-03,rename,UTX,RTX,,fja05680,ticker change inferred from snapshots
+2020-04-03,add,CARR,,Carrier,wikipedia,
+2020-04-03,add,OTIS,,Otis Worldwide,wikipedia,
+2020-04-06,remove,ARNC,,Arconic,wikipedia,date from the snapshots; Wikipedia gives 2020-04-01
+2020-04-06,remove,M,,Macy's,wikipedia,
+2020-04-06,remove,RTN,,Raytheon Company,wikipedia,
+2020-04-06,add,HWM,,Howmet Aerospace,wikipedia,date from the snapshots; Wikipedia gives 2020-04-01
+2020-05-12,remove,AGN,,Allergan,wikipedia,
+2020-05-12,remove,CPRI,,Capri Holdings,wikipedia,
+2020-05-12,add,DPZ,,Domino's Pizza,wikipedia,
+2020-05-12,add,DXCM,,Dexcom,wikipedia,
+2020-05-22,remove,HP,,Helmerich & Payne,wikipedia,
+2020-05-22,add,WST,,West Pharmaceutical Services,wikipedia,
+2020-06-22,remove,ADS,,Alliance Data Systems,wikipedia,
+2020-06-22,remove,HOG,,Harley-Davidson,wikipedia,
+2020-06-22,remove,JWN,,Nordstrom,wikipedia,
+2020-06-22,add,BIO,,Bio-Rad Laboratories,wikipedia,
+2020-06-22,add,TDY,,Teledyne,wikipedia,
+2020-06-22,add,TYL,,Tyler Technologies,wikipedia,
+2020-09-18,rename,CTL,LUMN,,fja05680,ticker change inferred from snapshots
+2020-09-21,remove,COTY,,Coty,wikipedia,
+2020-09-21,remove,HRB,,H&R Block,wikipedia,
+2020-09-21,remove,KSS,,Kohl's,wikipedia,
+2020-09-21,add,CTLT,,Catalent,wikipedia,
+2020-09-21,add,ETSY,,Etsy,wikipedia,
+2020-09-21,add,TER,,Teradyne,wikipedia,
+2020-10-07,remove,ETFC,,E-Trade,wikipedia,
+2020-10-07,add,POOL,,Pool Corporation,wikipedia,
+2020-10-12,remove,NBL,,Noble Energy,wikipedia,
+2020-10-12,add,VNT,,Vontier,wikipedia,date from the snapshots; Wikipedia gives 2020-10-09
+2020-11-17,rename,MYL,VTRS,,fja05680,ticker change inferred from snapshots
+2020-12-21,remove,AIV,,Aimco,wikipedia,
+2020-12-21,add,TSLA,,Tesla,wikipedia,
+2021-01-07,remove,TIF,,Tiffany & Co,wikipedia,
+2021-01-07,add,ENPH,,Enphase Energy,wikipedia,
+2021-01-21,remove,CXO,,Concho Resources,wikipedia,
+2021-01-21,add,TRMB,,Trimble,wikipedia,
+2021-02-12,remove,FTI,,TechnipFMC,wikipedia,
+2021-02-12,add,MPWR,,Monolithic Power Systems,wikipedia,
+2021-03-22,remove,FLS,,Flowserve,wikipedia,
+2021-03-22,remove,SLG,,SL Green Realty,wikipedia,
+2021-03-22,remove,VNT,,Vontier,wikipedia,
+2021-03-22,remove,XRX,,Xerox,wikipedia,
+2021-03-22,add,CZR,,Caesars Entertainment,wikipedia,
+2021-03-22,add,GNRC,,Generac Holdings,wikipedia,
+2021-03-22,add,NXPI,,NXP,wikipedia,
+2021-03-22,add,PENN,,Penn National Gaming,wikipedia,
+2021-04-20,remove,VAR,,Varian Medical Systems,wikipedia,
+2021-04-20,add,PTC,,PTC,wikipedia,
+2021-05-14,remove,FLIR,,FLIR Systems,wikipedia,
+2021-05-14,add,CRL,,Charles River Laboratories,wikipedia,
+2021-06-04,remove,HFC,,HollyFrontier,wikipedia,
+2021-06-04,add,OGN,,Organon & Co.,wikipedia,date from the snapshots; Wikipedia gives 2021-06-03
+2021-07-21,remove,ALXN,,Alexion Pharmaceuticals,wikipedia,
+2021-07-21,add,MRNA,,Moderna,wikipedia,
+2021-08-03,rename,LB,BBWI,,fja05680,ticker change inferred from snapshots
+2021-08-30,remove,MXIM,,Maxim Integrated,wikipedia,
+2021-08-30,add,TECH,,Bio-Techne,wikipedia,
+2021-09-20,remove,NOV,,Nov,wikipedia,
+2021-09-20,remove,PRGO,,Perrigo,wikipedia,
+2021-09-20,remove,UNM,,Unum,wikipedia,
+2021-09-20,add,BRO,,Brown & Brown,wikipedia,
+2021-09-20,add,CDAY,,Ceridian,wikipedia,
+2021-09-20,add,MTCH,,Match Group,wikipedia,
+2021-10-04,rename,COG,CTRA,,fja05680,ticker change inferred from snapshots
+2021-12-14,remove,KSU,,Kansas City Southern,wikipedia,
+2021-12-14,add,EPAM,,EPAM Systems,wikipedia,
+2021-12-20,remove,HBI,,Hanesbrands,wikipedia,
+2021-12-20,remove,LEG,,Leggett & Platt,wikipedia,
+2021-12-20,remove,WU,,Western Union,wikipedia,
+2021-12-20,add,FDS,,FactSet,wikipedia,
+2021-12-20,add,SBNY,,Signature Bank,wikipedia,
+2021-12-20,add,SEDG,,SolarEdge,wikipedia,
+2022-01-10,remove,WLTW,,Willis Towers Watson,wikipedia,
+2022-01-10,add,WTW,,Willis Towers Watson,wikipedia,
+2022-02-02,remove,GPS,,Gap,wikipedia,date from the snapshots; Wikipedia gives 2022-02-03
+2022-02-02,add,CEG,,Constellation Energy,wikipedia,
+2022-02-15,remove,XLNX,,Xilinx,wikipedia,
+2022-02-15,add,NDSN,,Nordson Corporation,wikipedia,
+2022-02-17,rename,VIAC,PARA,,fja05680,ticker change inferred from snapshots
+2022-03-02,remove,INFO,,IHS Markit,wikipedia,
+2022-03-02,add,MOH,,Molina Healthcare,wikipedia,
+2022-04-04,remove,PBCT,,People's United Financial,wikipedia,
+2022-04-04,add,CPT,,Camden Property Trust,wikipedia,
+2022-04-11,remove,DISCA,,"Discovery, Inc.",wikipedia,
+2022-04-11,remove,DISCK,,"Discovery, Inc.",wikipedia,
+2022-04-11,add,WBD,,Warner Bros. Discovery,wikipedia,
+2022-05-10,rename,BLL,BALL,,fja05680,ticker change inferred from snapshots
+2022-06-08,remove,CERN,,Cerner,wikipedia,
+2022-06-08,add,VICI,,Vici Properties,wikipedia,
+2022-06-09,rename,FB,META,,fja05680,ticker change inferred from snapshots
+2022-06-21,remove,IPGP,,IPG Photonics,wikipedia,
+2022-06-21,remove,UA,,Under Armour (Class C),wikipedia,
+2022-06-21,remove,UAA,,Under Armour (Class A),wikipedia,
+2022-06-21,add,KDP,,Keurig Dr Pepper,wikipedia,
+2022-06-21,add,ON,,ON Semiconductor,wikipedia,
+2022-06-28,rename,ANTM,ELV,,fja05680,ticker change inferred from snapshots
+2022-09-19,remove,PENN,,Penn Entertainment,wikipedia,
+2022-09-19,remove,PVH,,PVH,wikipedia,
+2022-09-19,add,CSGP,,CoStar Group,wikipedia,
+2022-09-19,add,INVH,,Invitation Homes,wikipedia,
+2022-10-03,remove,CTXS,,Citrix Systems,wikipedia,
+2022-10-03,remove,DRE,,Duke Realty,wikipedia,
+2022-10-03,add,EQT,,EQT Corporation,wikipedia,
+2022-10-03,add,PCG,,PG&E,wikipedia,
+2022-10-12,remove,NLSN,,Nielsen Holdings,wikipedia,
+2022-10-12,add,TRGP,,Targa Resources,wikipedia,
+2022-11-01,remove,TWTR,,Twitter,wikipedia,
+2022-11-01,add,ACGL,,Arch Capital Group,wikipedia,
+2022-11-08,rename,NLOK,GEN,,fja05680,ticker change inferred from snapshots
+2022-12-15,add,MBC,,MasterBrand,wikipedia,
+2022-12-19,remove,FBHS,,Fortune Brands Home & Security,wikipedia,
+2022-12-19,remove,MBC,,MasterBrand,wikipedia,
+2022-12-19,add,FSLR,,First Solar,wikipedia,
+2022-12-22,remove,ABMD,,Abiomed,wikipedia,
+2022-12-22,add,STLD,,Steel Dynamics,wikipedia,
+2023-01-04,remove,VNO,,Vornado Realty Trust,wikipedia,date from the snapshots; Wikipedia gives 2023-01-05
+2023-01-04,add,GEHC,,GE HealthCare,wikipedia,
+2023-03-15,remove,SBNY,,Signature Bank,wikipedia,
+2023-03-15,remove,SIVB,,SVB Financial Group,wikipedia,
+2023-03-15,add,BG,,Bunge Global,wikipedia,
+2023-03-15,add,PODD,,Insulet,wikipedia,
+2023-03-20,remove,LUMN,,Lumen Technologies,wikipedia,
+2023-03-20,add,FICO,,Fair Isaac,wikipedia,
+2023-05-04,remove,FRC,,First Republic Bank,wikipedia,
+2023-05-04,add,AXON,,Axon Enterprise,wikipedia,
+2023-05-16,rename,PKI,RVTY,,fja05680,ticker change inferred from snapshots
+2023-06-07,rename,FISV,FI,,fja05680,ticker change inferred from snapshots
+2023-06-20,remove,DISH,,Dish Network,wikipedia,
+2023-06-20,add,PANW,,Palo Alto Networks,wikipedia,
+2023-07-10,rename,RE,EG,,fja05680,ticker change inferred from snapshots
+2023-08-25,remove,AAP,,Advance Auto Parts,wikipedia,
+2023-08-25,add,KVUE,,Kenvue,wikipedia,
+2023-08-30,rename,ABC,COR,,fja05680,ticker change inferred from snapshots
+2023-09-18,remove,LNC,,Lincoln National Corporation,wikipedia,
+2023-09-18,remove,NWL,,Newell Brands,wikipedia,
+2023-09-18,add,ABNB,,Airbnb,wikipedia,
+2023-09-18,add,BX,,Blackstone,wikipedia,
+2023-10-02,remove,DXC,,DXC Technology,wikipedia,date from the snapshots; Wikipedia gives 2023-10-03
+2023-10-02,add,VLTO,,Veralto,wikipedia,
+2023-10-18,remove,ATVI,,Activision Blizzard,wikipedia,
+2023-10-18,remove,OGN,,Organon & Co.,wikipedia,
+2023-10-18,add,HUBB,,Hubbell,wikipedia,
+2023-10-18,add,LULU,,Lululemon Athletica,wikipedia,
+2023-12-18,remove,ALK,,Alaska Air Group,wikipedia,
+2023-12-18,remove,SEDG,,SolarEdge,wikipedia,
+2023-12-18,remove,SEE,,Sealed Air,wikipedia,
+2023-12-18,add,BLDR,,Builders FirstSource,wikipedia,
+2023-12-18,add,JBL,,Jabil,wikipedia,
+2023-12-18,add,UBER,,Uber,wikipedia,
+2024-02-01,rename,CDAY,DAY,,fja05680,ticker change inferred from snapshots
+2024-03-04,rename,PEAK,DOC,,fja05680,ticker change inferred from snapshots
+2024-03-18,remove,WHR,,Whirlpool Corporation,wikipedia,
+2024-03-18,remove,ZION,,Zions Bancorporation,wikipedia,
+2024-03-18,add,DECK,,Deckers Brands,wikipedia,
+2024-03-18,add,SMCI,,Supermicro,wikipedia,
+2024-03-25,rename,FLT,CPAY,,fja05680,ticker change inferred from snapshots
+2024-04-01,remove,VFC,,VF Corporation,wikipedia,date from the snapshots; Wikipedia gives 2024-04-03
+2024-04-01,add,SOLV,,Solventum,wikipedia,
+2024-04-02,remove,XRAY,,Dentsply Sirona,wikipedia,date from the snapshots; Wikipedia gives 2024-04-03
+2024-04-02,add,GEV,,GE Vernova,wikipedia,
+2024-05-08,remove,PXD,,Pioneer Natural Resources,wikipedia,
+2024-05-08,add,VST,,Vistra,wikipedia,
+2024-06-24,remove,CMA,,Comerica,wikipedia,
+2024-06-24,remove,ILMN,,"Illumina, Inc.",wikipedia,
+2024-06-24,remove,RHI,,Robert Half,wikipedia,
+2024-06-24,add,CRWD,,CrowdStrike,wikipedia,
+2024-06-24,add,GDDY,,GoDaddy,wikipedia,
+2024-06-24,add,KKR,,KKR,wikipedia,
+2024-07-08,rename,WRK,SW,,fja05680,ticker change inferred from snapshots
+2024-09-23,remove,AAL,,American Airlines Group,wikipedia,
+2024-09-23,remove,BIO,,Bio-Rad Laboratories,wikipedia,
+2024-09-23,remove,ETSY,,Etsy,wikipedia,
+2024-09-23,add,DELL,,Dell Technologies,wikipedia,
+2024-09-23,add,ERIE,,Erie Indemnity,wikipedia,
+2024-09-23,add,PLTR,,Palantir Technologies,wikipedia,
+2024-09-30,add,AMTM,,Amentum,wikipedia,
+2024-10-01,remove,BBWI,,"Bath & Body Works, Inc.",wikipedia,
+2024-11-26,remove,MRO,,Marathon Oil,wikipedia,
+2024-11-26,add,TPL,,Texas Pacific Land Corporation,wikipedia,
+2024-12-23,remove,AMTM,,Amentum,wikipedia,
+2024-12-23,remove,CTLT,,Catalent,wikipedia,
+2024-12-23,remove,QRVO,,Qorvo,wikipedia,
+2024-12-23,add,APO,,Apollo Global Management,wikipedia,
+2024-12-23,add,LII,,Lennox International,wikipedia,
+2024-12-23,add,WDAY,,"Workday, Inc.",wikipedia,
+2025-03-24,remove,BWA,,BorgWarner,wikipedia,
+2025-03-24,remove,CE,,Celanese,wikipedia,
+2025-03-24,remove,FMC,,FMC Corporation,wikipedia,
+2025-03-24,remove,TFX,,Teleflex,wikipedia,
+2025-03-24,add,DASH,,DoorDash,wikipedia,
+2025-03-24,add,EXE,,Expand Energy,wikipedia,
+2025-03-24,add,TKO,,TKO Group Holdings,wikipedia,
+2025-03-24,add,WSM,,"Williams-Sonoma, Inc.",wikipedia,
+2025-05-19,remove,DFS,,Discover Financial,wikipedia,
+2025-05-19,add,COIN,,Coinbase,wikipedia,
+2025-07-09,remove,JNPR,,Juniper Networks,wikipedia,
+2025-07-09,add,DDOG,,Datadog,wikipedia,
+2025-07-18,remove,ANSS,,Ansys,wikipedia,
+2025-07-18,add,TTD,,The Trade Desk,wikipedia,
+2025-07-23,remove,HES,,Hess Corporation,wikipedia,
+2025-07-23,add,XYZ,,"Block, Inc.",wikipedia,
+2025-08-08,rename,PARA,PSKY,,fja05680,ticker change inferred from snapshots
+2025-08-28,remove,WBA,,Walgreens Boots Alliance,wikipedia,
+2025-08-28,add,IBKR,,Interactive Brokers,wikipedia,
+2025-09-22,remove,CZR,,Caesars Entertainment,wikipedia,
+2025-09-22,remove,ENPH,,Enphase Energy,wikipedia,
+2025-09-22,remove,MKTX,,MarketAxess,wikipedia,
+2025-09-22,add,APP,,AppLovin,wikipedia,
+2025-09-22,add,EME,,Emcor,wikipedia,
+2025-09-22,add,HOOD,,Robinhood Markets,wikipedia,
+2025-10-30,add,SOLS,,Solstice Advanced Materials,wikipedia,
+2025-10-31,remove,KMX,,CarMax,wikipedia,
+2025-11-03,add,Q,,Qnity Electronics,wikipedia,
+2025-11-04,remove,EMN,,Eastman Chemical Co.,wikipedia,
+2025-11-11,rename,FI,FISV,,fja05680,ticker change inferred from snapshots
+2025-11-28,remove,IPG,,Interpublic Group,wikipedia,
+2025-11-28,add,SNDK,,Sandisk,wikipedia,
+2025-12-11,remove,K,,Kellanova,wikipedia,
+2025-12-11,add,ARES,,Ares Management,wikipedia,
+2025-12-22,remove,LKQ,,LKQ Corporation,wikipedia,
+2025-12-22,remove,MHK,,Mohawk Industries,wikipedia,
+2025-12-22,remove,SOLS,,Solstice Advanced Materials,wikipedia,
+2025-12-22,add,CRH,,CRH,wikipedia,
+2025-12-22,add,CVNA,,Carvana,wikipedia,
+2025-12-22,add,FIX,,Comfort Systems USA,wikipedia,
+2026-01-14,rename,MMC,MRSH,,fja05680,ticker change inferred from snapshots
+2026-02-09,remove,DAY,,Dayforce,wikipedia,
+2026-02-09,add,CIEN,,Ciena,wikipedia,
+2026-03-23,remove,LW,,Lamb Weston,wikipedia,
+2026-03-23,remove,MOH,,Molina Healthcare,wikipedia,
+2026-03-23,remove,MTCH,,Match Group,wikipedia,
+2026-03-23,remove,PAYC,,Paycom,wikipedia,
+2026-03-23,add,COHR,,Coherent Corp.,wikipedia,
+2026-03-23,add,LITE,,Lumentum,wikipedia,
+2026-03-23,add,SATS,,EchoStar,wikipedia,
+2026-03-23,add,VRT,,Vertiv,wikipedia,
+2026-04-09,remove,HOLX,,Hologic,wikipedia,
+2026-04-09,add,CASY,,Casey's,wikipedia,
+2026-05-07,remove,CTRA,,Coterra Energy,wikipedia,
+2026-05-07,add,VEEV,,Veeva Systems,wikipedia,
+2026-05-21,rename,BK,BNY,,fja05680,ticker change inferred from snapshots
+2026-06-01,add,FDXF,,FedEx Freight,wikipedia,
+2026-06-02,remove,EPAM,,EPAM Systems,wikipedia,
+2026-06-22,remove,CPB,,Campbell's,wikipedia,
+2026-06-22,remove,POOL,,Pool Corporation,wikipedia,
+2026-06-22,add,FLEX,,Flex Ltd.,wikipedia,
+2026-06-22,add,MRVL,,Marvell Technology,wikipedia,
+2026-06-24,rename,SATS,ECHO,,fja05680,ticker change inferred from snapshots
+2026-06-29,add,HONA,,Honeywell Aerospace,wikipedia,
+2026-06-30,remove,CAG,,Conagra Brands,wikipedia,
+2026-08-05,remove,EA,,Electronic Arts,wikipedia,
+2026-08-05,add,FERG,,Ferguson Enterprises,wikipedia,
+2026-08-18,remove,AVB,,AvalonBay Communities,wikipedia,
+2026-08-18,rename,EQR,VMRK,,fja05680,ticker change inferred from snapshots
+2026-08-18,add,RDDT,,Reddit,wikipedia,
+2026-09-21,remove,BLDR,,Builders FirstSource,wikipedia,
+2026-09-21,remove,TAP,,Molson Coors,wikipedia,
+2026-09-21,remove,TTD,,The Trade Desk,wikipedia,
+2026-09-21,add,BE,,Bloom Energy,wikipedia,
+2026-09-21,add,ILMN,,"Illumina, Inc.",wikipedia,
+2026-09-21,add,P,,Everpure,wikipedia,
+2026-10-01,add,VYLR,,Vylor,wikipedia,
+2026-10-06,remove,CTVA,,Corteva,wikipedia,
+2026-10-06,remove,WBD,,Warner Bros. Discovery,wikipedia,
+2026-10-06,rename,PSKY,SKYD,Skydance,manual,Paramount Skydance renamed Skydance after closing the WBD acquisition on 2026-10-06; date approximate
+2026-10-06,add,TWLO,,Twilio,wikipedia,
+2026-10-30,remove,KVUE,,Kenvue,wikipedia,
+2026-10-30,add,OKTA,,"Okta, Inc.",wikipedia,
+2026-12-02,remove,AES,,AES Corporation,wikipedia,
+2026-12-02,add,SN,,SharkNinja,wikipedia,
+2026-12-04,remove,TECH,,Bio-Techne,wikipedia,
+2026-12-04,add,RKT,,Rocket Companies,wikipedia,

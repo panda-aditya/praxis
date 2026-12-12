@@ -1,0 +1,312 @@
+"""Point-in-time S&P 500 membership.
+
+Membership is rebuilt from an anchor list (the constituents on ``anchor_date``) and a
+dated log of additions, removals and ticker renames, walking backwards from the anchor.
+An event dated ``d`` is in effect from the open of ``d``: a stock added on ``d`` is a
+member on ``d`` and not on the session before.
+
+Tickers are the ones in use on the date asked about. A renamed stock keeps its membership
+and changes label on the rename date; ``latest_ticker`` follows a ticker through later
+renames. Ticker reuse by an unrelated company is possible across years, so the ticker
+alone is not a permanent identity.
+
+Membership is only defined between ``UNIVERSE_START`` and the anchor date. Asking outside
+that range raises instead of guessing.
+"""
+
+from __future__ import annotations
+
+import bisect
+import csv
+import datetime as dt
+import io
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import date
+from importlib import resources
+from typing import Literal
+
+UNIVERSE_START = date(2010, 1, 1)
+
+Action = Literal["add", "remove", "rename"]
+_ORDER: dict[str, int] = {"remove": 0, "rename": 1, "add": 2}
+
+
+class MembershipError(ValueError):
+    """The change log is inconsistent with the membership it is applied to."""
+
+
+class OutOfRangeError(ValueError):
+    """Membership was asked for a date the data does not cover."""
+
+
+@dataclass(frozen=True)
+class Event:
+    date: dt.date
+    action: Action
+    ticker: str
+    new_ticker: str  # only for renames
+    name: str
+    source: str
+    note: str
+
+    def sort_key(self) -> tuple[dt.date, int, str]:
+        return (self.date, _ORDER[self.action], self.ticker)
+
+
+def undo(members: set[str], e: Event, strict: bool) -> None:
+    if e.action == "add":
+        if e.ticker not in members:
+            if strict:
+                raise MembershipError(f"undo add: {e.ticker} not a member before {e.date}")
+            return
+        members.discard(e.ticker)
+    elif e.action == "remove":
+        if e.ticker in members:
+            if strict:
+                raise MembershipError(f"undo remove: {e.ticker} already a member on {e.date}")
+            return
+        members.add(e.ticker)
+    else:
+        if e.new_ticker not in members or e.ticker in members:
+            if strict:
+                raise MembershipError(f"undo rename {e.ticker}->{e.new_ticker} on {e.date}")
+            return
+        members.discard(e.new_ticker)
+        members.add(e.ticker)
+
+
+def _apply(members: set[str], e: Event) -> None:
+    if e.action == "add":
+        if e.ticker in members:
+            raise MembershipError(f"add: {e.ticker} already a member on {e.date}")
+        members.add(e.ticker)
+    elif e.action == "remove":
+        if e.ticker not in members:
+            raise MembershipError(f"remove: {e.ticker} not a member on {e.date}")
+        members.discard(e.ticker)
+    else:
+        if e.ticker not in members or e.new_ticker in members:
+            raise MembershipError(f"rename {e.ticker}->{e.new_ticker} invalid on {e.date}")
+        members.discard(e.ticker)
+        members.add(e.new_ticker)
+
+
+def apply_backward(
+    anchor: Iterable[str], events: Sequence[Event], on: date, *, strict: bool = True
+) -> frozenset[str]:
+    """Membership on ``on``: start from the anchor and undo every event dated after ``on``."""
+    members = set(anchor)
+    for e in sorted((e for e in events if e.date > on), key=Event.sort_key, reverse=True):
+        undo(members, e, strict)
+    return frozenset(members)
+
+
+def replay_forward(
+    start: Iterable[str], events: Sequence[Event], start_date: date, anchor: Iterable[str]
+) -> None:
+    """Replay every event after ``start_date`` strictly and check it ends at the anchor."""
+    members = set(start)
+    for e in sorted((e for e in events if e.date > start_date), key=Event.sort_key):
+        _apply(members, e)
+    if members != set(anchor):
+        extra, missing = sorted(members - set(anchor)), sorted(set(anchor) - members)
+        raise MembershipError(f"replay does not reach the anchor: extra {extra}, missing {missing}")
+
+
+@dataclass(frozen=True)
+class Constituent:
+    ticker: str
+    name: str
+    cik: str
+
+
+@dataclass(frozen=True)
+class Spell:
+    """One unbroken stretch of index membership under one ticker.
+
+    In effect from ``start`` (inclusive) until ``end`` (exclusive), or still a member at the
+    anchor date when ``end`` is None. ``renamed_to`` is set when the spell ended because
+    the same company changed ticker, rather than leaving the index.
+    """
+
+    ticker: str
+    start: date
+    end: date | None
+    renamed_to: str | None = None
+
+    def covers(self, on: date) -> bool:
+        return self.start <= on and (self.end is None or on < self.end)
+
+
+class Universe:
+    """Point-in-time S&P 500 membership between ``UNIVERSE_START`` and the anchor date."""
+
+    def __init__(self, anchor: Sequence[Constituent], anchor_date: date, events: Sequence[Event]):
+        self.anchor_date = anchor_date
+        self.anchor = tuple(anchor)
+        self.events = tuple(sorted(events, key=Event.sort_key))
+        if any(e.date > anchor_date for e in self.events):
+            raise MembershipError("events dated after the anchor date")
+        tickers = frozenset(c.ticker for c in anchor)
+        start = apply_backward(tickers, self.events, UNIVERSE_START, strict=True)
+        replay_forward(start, self.events, UNIVERSE_START, tickers)
+
+        # Membership in effect from each change date onward.
+        self._dates: list[date] = [UNIVERSE_START]
+        self._sets: list[frozenset[str]] = [start]
+        members = set(start)
+        for e in self.events:
+            if e.date <= UNIVERSE_START:
+                continue
+            _apply(members, e)
+            if self._dates[-1] == e.date:
+                self._sets[-1] = frozenset(members)
+            else:
+                self._dates.append(e.date)
+                self._sets.append(frozenset(members))
+
+    @classmethod
+    def load(cls) -> Universe:
+        """Load the packaged S&P 500 data."""
+        data = resources.files("praxis") / "data"
+        rows = list(csv.DictReader(io.StringIO((data / "sp500_anchor.csv").read_text("utf-8"))))
+        anchor_dates = {r["anchor_date"] for r in rows}
+        if len(anchor_dates) != 1:
+            raise MembershipError(f"expected one anchor date, got {sorted(anchor_dates)}")
+        anchor = [Constituent(r["ticker"], r["name"], r["cik"]) for r in rows]
+        changes = (data / "sp500_changes.csv").read_text("utf-8")
+        events = [_event(r) for r in csv.DictReader(io.StringIO(changes))]
+        return cls(anchor, date.fromisoformat(anchor_dates.pop()), events)
+
+    def _check(self, on: date) -> None:
+        if not UNIVERSE_START <= on <= self.anchor_date:
+            raise OutOfRangeError(
+                f"{on} is outside the covered range {UNIVERSE_START}..{self.anchor_date}"
+            )
+
+    def members(self, on: date) -> frozenset[str]:
+        """Tickers in the index on ``on`` (changes dated ``on`` already in effect)."""
+        self._check(on)
+        return self._sets[bisect.bisect_right(self._dates, on) - 1]
+
+    def is_member(self, ticker: str, on: date) -> bool:
+        return ticker in self.members(on)
+
+    def latest_ticker(self, ticker: str, on: date) -> str:
+        """The ticker the stock trading as ``ticker`` on ``on`` was later renamed to, if any."""
+        self._check(on)
+        for e in self.events:
+            if e.action == "rename" and e.date > on and e.ticker == ticker:
+                ticker = e.new_ticker
+        return ticker
+
+    def change_dates(self) -> tuple[date, ...]:
+        return tuple(self._dates[1:])
+
+    def spells(self) -> list[Spell]:
+        """Every membership spell since ``UNIVERSE_START``, ordered by start and ticker.
+
+        Built by replaying events, not by comparing member sets, so a ticker that leaves and
+        is taken over by a renamed member on the same day gives two spells.
+        """
+        open_: dict[str, date] = {t: UNIVERSE_START for t in self._sets[0]}
+        out: list[Spell] = []
+        for e in self.events:
+            if e.date <= UNIVERSE_START:
+                continue
+            if e.action == "add":
+                open_[e.ticker] = e.date
+                continue
+            out.append(
+                Spell(
+                    e.ticker,
+                    open_.pop(e.ticker),
+                    e.date,
+                    e.new_ticker if e.action == "rename" else None,
+                )
+            )
+            if e.action == "rename":
+                open_[e.new_ticker] = e.date
+        out.extend(Spell(t, start, None) for t, start in open_.items())
+        return sorted(out, key=lambda sp: (sp.start, sp.ticker))
+
+    def companies(self) -> list[tuple[Spell, ...]]:
+        """Spells joined into companies through ticker changes, oldest spell first."""
+        spells = self.spells()
+        by_start = {(sp.ticker, sp.start): sp for sp in spells}
+        continued = {
+            (sp.renamed_to, sp.end) for sp in spells if sp.renamed_to is not None and sp.end
+        }
+        chains: list[tuple[Spell, ...]] = []
+        for sp in spells:
+            if (sp.ticker, sp.start) in continued:
+                continue  # picked up from the spell it continues
+            chain = [sp]
+            while chain[-1].renamed_to is not None and chain[-1].end is not None:
+                nxt = by_start.get((chain[-1].renamed_to, chain[-1].end))
+                if nxt is None:
+                    break
+                chain.append(nxt)
+            chains.append(tuple(chain))
+        return chains
+
+
+def _event(row: dict[str, str]) -> Event:
+    action = row["action"]
+    if action not in _ORDER:
+        raise MembershipError(f"unknown action {action!r}")
+    return Event(
+        date=date.fromisoformat(row["date"]),
+        action=action,  # type: ignore[arg-type]
+        ticker=row["ticker"],
+        new_ticker=row["new_ticker"],
+        name=row["name"],
+        source=row["source"],
+        note=row["note"],
+    )
+
+
+@dataclass(frozen=True)
+class CikSpan:
+    """The SEC registrant describing ``ticker`` from ``start`` until ``end`` (exclusive)."""
+
+    ticker: str
+    start: date
+    end: date | None
+    cik: str | None  # None where no registrant was matched
+
+
+class CikMap:
+    """Which SEC registrant (CIK) a member ticker refers to on a given date.
+
+    Tickers are reused (``Q`` was Qwest, then Quintiles IMS, then Qnity), and companies
+    re-register under new holding companies, so the mapping is by ticker *and* date.
+    """
+
+    def __init__(self, spans: Iterable[CikSpan]):
+        self._by_ticker: dict[str, list[CikSpan]] = {}
+        for s in sorted(spans, key=lambda s: (s.ticker, s.start)):
+            self._by_ticker.setdefault(s.ticker, []).append(s)
+
+    @classmethod
+    def load(cls) -> CikMap:
+        text = (resources.files("praxis") / "data" / "sp500_cik.csv").read_text("utf-8")
+        return cls(
+            CikSpan(
+                r["ticker"],
+                date.fromisoformat(r["start"]),
+                date.fromisoformat(r["end"]) if r["end"] else None,
+                r["cik"] or None,
+            )
+            for r in csv.DictReader(io.StringIO(text))
+        )
+
+    def cik(self, ticker: str, on: date) -> str | None:
+        for s in self._by_ticker.get(ticker, []):
+            if s.start <= on and (s.end is None or on < s.end):
+                return s.cik
+        return None
+
+    def ciks(self) -> set[str]:
+        return {s.cik for spans in self._by_ticker.values() for s in spans if s.cik}

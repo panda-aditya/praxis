@@ -1,0 +1,192 @@
+"""Daily bars and corporate actions from Alpaca's market data API.
+
+Bars are requested unadjusted (``adjustment=raw``); Praxis adjusts on read. A daily bar is
+stamped at midnight New York time and becomes knowable at that session's close. Corporate
+actions become knowable at the open of their ex-date (the API gives no declaration date).
+
+HTTP goes through an injectable ``fetch`` function, so tests run without the network.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable, Iterable, Sequence
+from datetime import date, datetime
+from typing import Any
+
+from praxis import calendar
+from praxis.config import AlpacaKeys
+from praxis.store.prices import Bar, CorporateAction
+
+DATA_URL = "https://data.alpaca.markets"
+NEW_YORK = calendar.NEW_YORK
+Fetch = Callable[[str, dict[str, str]], dict[str, Any]]
+
+
+class AlpacaError(RuntimeError):
+    pass
+
+
+def http_fetch(keys: AlpacaKeys, *, retries: int = 5, pause: float = 1.0) -> Fetch:
+    """A fetch function that signs requests and retries rate limits and server errors."""
+    headers = {
+        "APCA-API-KEY-ID": keys.key_id,
+        "APCA-API-SECRET-KEY": keys.secret,
+        "Accept": "application/json",
+    }
+
+    def fetch(path: str, params: dict[str, str]) -> dict[str, Any]:
+        url = f"{DATA_URL}{path}?{urllib.parse.urlencode(params)}"
+        for attempt in range(retries + 1):
+            req = urllib.request.Request(url, headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    body: dict[str, Any] = json.load(resp)
+                    return body
+            except urllib.error.HTTPError as e:
+                if e.code in (429, 500, 502, 503, 504) and attempt < retries:
+                    wait = float(e.headers.get("Retry-After") or pause * 2**attempt)
+                    time.sleep(min(wait, 60.0))
+                    continue
+                # The body may explain the error; it never contains our keys.
+                detail = e.read().decode("utf-8", "replace")[:300]
+                raise AlpacaError(f"HTTP {e.code} for {path}: {detail}") from None
+            except urllib.error.URLError as e:
+                if attempt < retries:
+                    time.sleep(pause * 2**attempt)
+                    continue
+                raise AlpacaError(f"network error for {path}: {e.reason}") from None
+        raise AlpacaError(f"gave up on {path}")  # pragma: no cover
+
+    return fetch
+
+
+class AlpacaData:
+    def __init__(self, fetch: Fetch, *, feed: str = "sip"):
+        self._fetch = fetch
+        self.feed = feed
+        self.skipped: list[str] = []  # bars that could not be placed on a session
+
+    def _pages(self, path: str, params: dict[str, str]) -> Iterable[dict[str, Any]]:
+        params = dict(params)
+        while True:
+            page = self._fetch(path, params)
+            yield page
+            token = page.get("next_page_token")
+            if not token:
+                return
+            params["page_token"] = token
+
+    def daily_bars(self, symbols: Sequence[str], start: date, end: date) -> dict[str, list[Bar]]:
+        """Raw daily bars for ``symbols`` over ``start..end`` (inclusive)."""
+        out: dict[str, list[Bar]] = {s: [] for s in symbols}
+        params = {
+            "symbols": ",".join(symbols),
+            "timeframe": "1Day",
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "adjustment": "raw",
+            "feed": self.feed,
+            "limit": "10000",
+            "sort": "asc",
+        }
+        source = f"alpaca:{self.feed}"
+        for page in self._pages("/v2/stocks/bars", params):
+            for symbol, rows in (page.get("bars") or {}).items():
+                for r in rows:
+                    bar = parse_bar(symbol, r, source)
+                    if bar is None:
+                        self.skipped.append(f"{symbol} {r.get('t')}")
+                    else:
+                        out.setdefault(symbol, []).append(bar)
+        return out
+
+    def corporate_actions(
+        self, symbols: Sequence[str], start: date, end: date
+    ) -> list[CorporateAction]:
+        params = {
+            "symbols": ",".join(symbols),
+            "types": "forward_split,reverse_split,cash_dividend",
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "limit": "1000",
+        }
+        out: list[CorporateAction] = []
+        for page in self._pages("/v1/corporate-actions", params):
+            groups = page.get("corporate_actions") or {}
+            for key in ("forward_splits", "reverse_splits"):
+                out.extend(parse_split(r) for r in groups.get(key) or [])
+            out.extend(parse_dividend(r) for r in groups.get("cash_dividends") or [])
+        return out
+
+
+def session_of(timestamp: str) -> date:
+    """The New York trading date of an Alpaca bar timestamp such as 2016-01-04T05:00:00Z."""
+    ts = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    return ts.astimezone(NEW_YORK).date()
+
+
+def parse_bar(symbol: str, r: dict[str, Any], source: str) -> Bar | None:
+    session = session_of(str(r["t"]))
+    if not calendar.is_session(session):
+        return None
+    return Bar(
+        symbol=symbol,
+        session=session,
+        open=float(r["o"]),
+        high=float(r["h"]),
+        low=float(r["l"]),
+        close=float(r["c"]),
+        volume=float(r["v"]),
+        vwap=float(r["vw"]) if r.get("vw") is not None else None,
+        trade_count=int(r["n"]) if r.get("n") is not None else None,
+        source=source,
+        available_at=calendar.session_close(session),
+    )
+
+
+def _opt_date(v: Any) -> date | None:
+    return date.fromisoformat(str(v)) if v else None
+
+
+def _known_from(ex_date: date) -> datetime:
+    return calendar.session_open(calendar.session_on_or_after(ex_date))
+
+
+def parse_split(r: dict[str, Any]) -> CorporateAction:
+    old, new = float(r["old_rate"]), float(r["new_rate"])
+    if old <= 0 or new <= 0:
+        raise AlpacaError(f"bad split rates {r}")
+    ex = date.fromisoformat(str(r["ex_date"]))
+    return CorporateAction(
+        id=f"alpaca:{r['id']}",
+        symbol=str(r["symbol"]),
+        kind="split",
+        ex_date=ex,
+        ratio=new / old,
+        cash=None,
+        record_date=_opt_date(r.get("record_date")),
+        payable_date=_opt_date(r.get("payable_date")),
+        source="alpaca",
+        available_at=_known_from(ex),
+    )
+
+
+def parse_dividend(r: dict[str, Any]) -> CorporateAction:
+    ex = date.fromisoformat(str(r["ex_date"]))
+    return CorporateAction(
+        id=f"alpaca:{r['id']}",
+        symbol=str(r["symbol"]),
+        kind="cash_dividend",
+        ex_date=ex,
+        ratio=None,
+        cash=float(r["rate"]),
+        record_date=_opt_date(r.get("record_date")),
+        payable_date=_opt_date(r.get("payable_date")),
+        source="alpaca",
+        available_at=_known_from(ex),
+    )

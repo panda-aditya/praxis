@@ -1,0 +1,72 @@
+from __future__ import annotations
+
+import json
+import random
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+
+from praxis.evaluation.stats import deflated_sharpe, expected_max_sharpe, pbo
+from praxis.evaluation.trials import Registry, RegistryError
+from praxis.evaluation.walkforward import overlaps, purged_kfold, walk_forward
+
+
+def test_deflated_sharpe_matches_the_published_example() -> None:
+    # Bailey and Lopez de Prado (2014): SR 2.5 a year over 1,250 days, 100 trials,
+    # variance of trial Sharpes 0.5 a year, skewness -3, kurtosis 10 -> DSR 0.9004.
+    sr, var = 2.5 / 250**0.5, 0.5 / 250
+    assert expected_max_sharpe(100, var) == pytest.approx(0.1132, abs=1e-4)
+    assert deflated_sharpe(sr, 1250, 100, var, -3.0, 10.0) == pytest.approx(0.9004, abs=1e-4)
+
+
+def test_pbo_is_high_for_noise_and_low_for_a_real_edge() -> None:
+    rng = random.Random(3)
+    noise = [[rng.gauss(0, 0.01) for _ in range(10)] for _ in range(320)]
+    assert 0.3 < pbo(noise, 8).pbo < 0.8
+    edge = [[*row[:9], rng.gauss(0.004, 0.01)] for row in noise]
+    assert pbo(edge, 8).pbo < 0.05
+
+
+def _samples(n: int, horizon: int) -> tuple[list[date], list[date]]:
+    times = [date(2020, 1, 1) + timedelta(days=7 * i) for i in range(n)]
+    return times, [t + timedelta(days=7 * horizon) for t in times]
+
+
+@pytest.mark.parametrize("horizon", [0, 1, 3, 8])
+def test_splits_never_overlap_after_purging(horizon: int) -> None:
+    times, ends = _samples(120, horizon)
+    splits = walk_forward(times, ends, 40, 10) + purged_kfold(times, ends, 6, embargo=2)
+    assert splits
+    for s in splits:
+        assert not overlaps(s, times, ends)
+        assert not set(s.train) & set(s.test)
+
+
+def test_walk_forward_purges_labels_reaching_into_the_test_block() -> None:
+    times, ends = _samples(30, 3)
+    first = walk_forward(times, ends, 20, 5)[0]
+    assert first.train == tuple(range(17))  # samples 17..19 have labels past sample 20
+
+
+def test_registry_counts_configs_and_rejects_edits(tmp_path: Path) -> None:
+    path = tmp_path / "trials.jsonl"
+    reg = Registry(path)
+    reg.record("mom", {"lookback": 252}, {"sharpe": 0.05})
+    reg.record("mom", {"lookback": 126}, {"sharpe": 0.03})
+    reg.record("mom", {"lookback": 126}, {"sharpe": 0.02}, corrects=2, note="cost bug")
+    assert Registry(path).distinct_configs() == 2
+    assert Registry(path).sharpe_variance() == pytest.approx(0.00045)
+
+    lines = path.read_text(encoding="utf-8").splitlines()
+    row = json.loads(lines[0])
+    row["metrics"]["sharpe"] = 0.5
+    path.write_text("\n".join([json.dumps(row), *lines[1:]]) + "\n", encoding="utf-8")
+    with pytest.raises(RegistryError, match="edited"):
+        Registry(path)
+    with pytest.raises(RegistryError):
+        reg.record("mom", {"lookback": 63}, {"sharpe": 0.01})
+
+    path.write_text("\n".join(lines[1:]) + "\n", encoding="utf-8")  # first line removed
+    with pytest.raises(RegistryError, match="chain broken"):
+        Registry(path)

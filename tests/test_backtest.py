@@ -1,0 +1,239 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from datetime import date, datetime
+
+import pytest
+
+from praxis import calendar
+from praxis.backtest.costs import CostModel, protection_price
+from praxis.backtest.data import MemoryPrices
+from praxis.backtest.engine import Config, Result, run
+from praxis.backtest.pit import Guard, LookAheadError, PointInTime
+from praxis.backtest.strategy import Book, is_rebalance
+from praxis.store.prices import Adjustment, Bar, CorporateAction
+from praxis.universe import Constituent, Universe
+
+MON, TUE, WED, THU, FRI = (date(2024, 3, d) for d in (4, 5, 6, 7, 8))
+UNIVERSE = Universe(
+    [Constituent("A", "Alpha", "1"), Constituent("B", "Beta", "2")], date(2024, 12, 31), []
+)
+COSTS = CostModel(half_spread_bps=5.0, slippage_bps=5.0, borrow_bps_per_year=360.0)
+
+
+def bar(symbol: str, d: date, open_: float, close: float) -> Bar:
+    return Bar(symbol, d, open_, max(open_, close), min(open_, close), close, 1000.0, None,
+               None, "test", calendar.session_close(d))  # fmt: skip
+
+
+def split(symbol: str, ex: date, ratio: float) -> CorporateAction:
+    return CorporateAction(f"s-{symbol}-{ex}", symbol, "split", ex, ratio, None, None, None,
+                           "test", calendar.session_open(ex))  # fmt: skip
+
+
+def dividend(symbol: str, ex: date, cash: float) -> CorporateAction:
+    return CorporateAction(f"d-{symbol}-{ex}", symbol, "cash_dividend", ex, None, cash, None,
+                           None, "test", calendar.session_open(ex))  # fmt: skip
+
+
+A_BARS = [bar("A", MON, 100, 100), bar("A", TUE, 101, 102), bar("A", WED, 103, 104),
+          bar("A", THU, 99, 98), bar("A", FRI, 98, 97)]  # fmt: skip
+B_BARS = [bar("B", MON, 50, 50), bar("B", TUE, 49, 48), bar("B", WED, 50, 51),
+          bar("B", THU, 48, 47), bar("B", FRI, 47, 46)]  # fmt: skip
+
+
+@dataclass
+class EnterThenHold:
+    """Takes the given weights at the first decision, then holds."""
+
+    weights: Mapping[str, float]
+    name: str = "enter-then-hold"
+    calls: int = 0
+
+    def target_weights(self, pit: PointInTime, book: Book) -> Mapping[str, float]:
+        self.calls += 1
+        if self.calls == 1:
+            return self.weights
+        return {s: book.weight(s) for s in book.shares}
+
+
+def backtest(
+    strategy: EnterThenHold,
+    bars: list[Bar],
+    actions: list[CorporateAction] | None = None,
+    end: date = THU,
+    **config: object,
+) -> Result:
+    cfg = replace(Config(MON, end, capital=10_000.0, costs=COSTS), **config)  # type: ignore[arg-type]
+    return run(strategy, MemoryPrices(bars, actions or []), UNIVERSE, cfg)
+
+
+# --- the gate ---------------------------------------------------------------------------
+
+
+def test_two_stock_toy_matches_hand_computed_pnl_to_the_cent() -> None:
+    r = backtest(EnterThenHold({"A": 0.5, "B": -0.5}), A_BARS + B_BARS)
+    # Monday close: buy 50 A (limit 105.00), short 100 B (limit 47.50).
+    # Tuesday open: A fills at 101 (5,050 + 5.05 cost), B at 49 (4,900 - 4.90 cost).
+    #   cash 10,000 - 5,055.05 + 4,895.10 = 9,840.05; close: + 50*102 - 100*48 = 10,140.05
+    # Wednesday: borrow 4,800 * 3.6% / 360 = 0.48; equity 9,839.57 + 5,200 - 5,100 = 9,939.57
+    # Thursday: borrow 5,100 * 3.6% / 360 = 0.51; equity 9,839.06 + 4,900 - 4,700 = 10,039.06
+    assert [round(d.equity, 2) for d in r.days] == [10_000.00, 10_140.05, 9_939.57, 10_039.06]
+    assert [round(d.cash, 2) for d in r.days] == [10_000.00, 9_840.05, 9_839.57, 9_839.06]
+    assert [(f.symbol, f.side, f.quantity, f.price, round(f.cost, 2)) for f in r.fills] == [
+        ("A", "buy", 50.0, 101.0, 5.05),
+        ("B", "sell", 100.0, 49.0, 4.90),
+    ]
+    assert [round(d.borrow_costs, 2) for d in r.days] == [0.0, 0.0, 0.48, 0.51]
+
+
+def test_a_leaky_strategy_must_raise() -> None:
+    @dataclass
+    class PeeksAtTomorrow:
+        name: str = "leaky"
+
+        def target_weights(self, pit: PointInTime, book: Book) -> Mapping[str, float]:
+            tomorrow = calendar.next_session(pit.session)
+            bars = pit.bars("A", pit.session, tomorrow)
+            return {"A": 1.0 if bars[-1].close > bars[0].close else -1.0}
+
+    with pytest.raises(LookAheadError, match="asked for data through"):
+        run(PeeksAtTomorrow(), MemoryPrices(A_BARS), UNIVERSE, Config(MON, THU))
+
+
+def test_a_store_that_leaks_future_rows_is_caught() -> None:
+    class LeakyPrices(MemoryPrices):
+        def bars(
+            self, symbol: str, start: date, end: date, as_of: datetime,
+            adjustment: Adjustment = "raw",
+        ) -> list[Bar]:  # fmt: skip
+            return [b for b in A_BARS if start <= b.session]  # ignores as_of and end
+
+    @dataclass
+    class Reads:
+        name: str = "reads"
+
+        def target_weights(self, pit: PointInTime, book: Book) -> Mapping[str, float]:
+            pit.bars("A", MON)
+            return {}
+
+    with pytest.raises(LookAheadError, match="became available"):
+        run(Reads(), LeakyPrices(A_BARS), UNIVERSE, Config(MON, THU))
+
+
+def test_an_open_beyond_the_limit_leaves_the_order_unfilled() -> None:
+    gapped = [bar("A", MON, 100, 100), bar("A", TUE, 106, 107), bar("A", WED, 107, 108)]
+    r = backtest(EnterThenHold({"A": 0.5}), gapped, end=WED)
+    assert r.fills == []
+    assert [(u.symbol, u.reason, u.limit, u.open) for u in r.unfilled] == [
+        ("A", "open beyond limit", 105.0, 106.0)
+    ]
+    assert [d.equity for d in r.days] == [10_000.0, 10_000.0, 10_000.0]
+
+
+def test_a_held_stock_whose_prices_stop_is_closed_at_its_last_price() -> None:
+    # A collapses to 40 on Wednesday, then has no more bars.
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 101, 102), bar("A", WED, 50, 40)]
+    r = backtest(EnterThenHold({"A": 0.5}), bars, end=FRI)
+    # 50 shares bought at 101 (cost 5.05). Thursday: no bar, held at 40.
+    # Thursday's decision closes them at 40 (2,000, cost 2.00).
+    assert [round(d.equity, 2) for d in r.days] == [
+        10_000.00, 10_044.95, 6_944.95, 6_944.95, 6_942.95,
+    ]  # fmt: skip
+    kinds = [(e.session, e.symbol, e.kind) for e in r.events]
+    assert (THU, "A", "no bar") in kinds
+    assert (THU, "A", "closed at last price") in kinds
+    loss = 10_000.0 - r.final_equity
+    assert round(loss, 2) == round(50 * (101 - 40) + 5.05 + 2.00, 2)
+
+
+def test_same_inputs_give_the_same_pinned_hash() -> None:
+    first = backtest(EnterThenHold({"A": 0.5, "B": -0.5}), A_BARS + B_BARS, end=FRI)
+    again = backtest(EnterThenHold({"A": 0.5, "B": -0.5}), A_BARS + B_BARS, end=FRI)
+    assert first.digest() == again.digest()
+    assert first.digest() == PINNED
+
+
+PINNED = "8807d49498d2f2e67e3d6b9fcac151f3b69a1870a7f362158ac7d4d356aeb522"
+
+
+# --- corporate actions ------------------------------------------------------------------
+
+
+def test_a_split_scales_holdings_and_keeps_equity() -> None:
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 101, 102), bar("A", WED, 51.5, 52),
+            bar("A", THU, 52, 53)]  # fmt: skip
+    r = backtest(EnterThenHold({"A": 0.5}), bars, [split("A", WED, 2.0)])
+    # 50 shares become 100 at Wednesday's open; equity follows the post-split prices.
+    assert [round(d.long_value, 2) for d in r.days] == [0.0, 5_100.0, 5_200.0, 5_300.0]
+    assert (WED, "A", "split") in [(e.session, e.symbol, e.kind) for e in r.events]
+
+
+def test_a_split_at_the_open_adjusts_the_pending_order() -> None:
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 51, 52), bar("A", WED, 52, 52)]
+    r = backtest(EnterThenHold({"A": 0.5}), bars, [split("A", TUE, 2.0)], end=WED)
+    # Decided Monday as 50 shares, limit 105; the 2-for-1 split makes it 100 at 52.50.
+    assert [(f.quantity, f.price) for f in r.fills] == [(100.0, 51.0)]
+
+
+def test_a_short_pays_the_dividend_and_a_long_receives_it() -> None:
+    actions = [dividend("A", WED, 1.0), dividend("B", WED, 0.5)]
+    r = backtest(EnterThenHold({"A": 0.5, "B": -0.5}), A_BARS + B_BARS, actions)
+    assert round(r.days[2].dividends, 2) == round(50 * 1.0 - 100 * 0.5, 2)
+
+
+# --- smaller pieces ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("side", "reference", "band", "limit"),
+    [
+        ("buy", 100.0, 500.0, 105.0),
+        ("sell", 100.0, 500.0, 95.0),
+        ("buy", 33.33, 500.0, 34.99),  # 34.9965 rounds down: never beyond the band
+        ("sell", 33.33, 500.0, 31.67),  # 31.6635 rounds up
+    ],
+)
+def test_protection_price(side: str, reference: float, band: float, limit: float) -> None:
+    assert protection_price(side, reference, band) == limit  # type: ignore[arg-type]
+
+
+def test_rebalance_schedules() -> None:
+    assert is_rebalance(FRI, date(2024, 3, 11), "weekly")
+    assert not is_rebalance(THU, FRI, "weekly")
+    assert is_rebalance(date(2024, 2, 29), date(2024, 3, 1), "monthly")
+    assert not is_rebalance(MON, TUE, "monthly")
+
+
+def test_whole_shares_round_toward_zero() -> None:
+    r = backtest(EnterThenHold({"A": 0.333, "B": -0.333}), A_BARS + B_BARS, end=TUE)
+    # 3,330 / 100 = 33.3 -> 33 long; 3,330 / 50 = 66.6 -> 66 short.
+    assert [(f.symbol, f.quantity) for f in r.fills] == [("A", 33.0), ("B", 66.0)]
+
+
+def test_guard_checks_every_row() -> None:
+    g = Guard(calendar.session_close(MON))
+    assert g.rows(A_BARS[:1]) == A_BARS[:1]
+    with pytest.raises(LookAheadError):
+        g.rows(A_BARS[:2])
+
+
+@dataclass
+class Recorder:
+    name: str = "recorder"
+    seen: list[tuple[date, float]] = field(default_factory=list)
+
+    def target_weights(self, pit: PointInTime, book: Book) -> Mapping[str, float]:
+        self.seen.append((pit.session, pit.bars("A", MON)[-1].close))
+        return {}
+
+
+def test_strategies_see_split_adjusted_history_known_at_the_decision() -> None:
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 101, 102), bar("A", WED, 51.5, 52)]
+    rec = Recorder()
+    run(rec, MemoryPrices(bars, [split("A", WED, 2.0)]), UNIVERSE, Config(MON, WED))
+    # At Tuesday's close the split is not yet known: last close 102. On Wednesday it is.
+    assert rec.seen == [(MON, 100.0), (TUE, 102.0)]
+    pit = PointInTime(WED, UNIVERSE, MemoryPrices(bars, [split("A", WED, 2.0)]))
+    assert [b.close for b in pit.bars("A", MON)] == [50.0, 51.0, 52.0]

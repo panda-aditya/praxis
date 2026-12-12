@@ -1,0 +1,233 @@
+from __future__ import annotations
+
+import io
+import sys
+import urllib.error
+import urllib.request
+from datetime import UTC, date, datetime
+from email.message import Message
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from praxis import calendar, config
+from praxis.ingest import alpaca_bars
+from praxis.ingest.alpaca_bars import AlpacaData, http_fetch, parse_dividend, parse_split
+from praxis.store.coverage import price_coverage
+from praxis.store.prices import PriceStore
+from praxis.store.schema import connect
+from praxis.universe import Constituent, Event, Universe
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "jobs"))
+import ingest_prices
+
+AS_OF = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def raw_bar(day: date, close: float) -> dict[str, Any]:
+    midnight_ny = datetime(day.year, day.month, day.day, tzinfo=alpaca_bars.NEW_YORK)
+    t = midnight_ny.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    return {"t": t, "o": close, "h": close * 1.1, "l": close * 0.9, "c": close, "v": 100, "n": 5,
+            "vw": close}  # fmt: skip
+
+
+# --- parsing --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("stamp", "session"),
+    [
+        ("2016-01-04T05:00:00Z", date(2016, 1, 4)),  # winter: midnight NY is 05:00 UTC
+        ("2016-07-05T04:00:00Z", date(2016, 7, 5)),  # summer: 04:00 UTC
+    ],
+)
+def test_bar_timestamps_map_to_new_york_sessions(stamp: str, session: date) -> None:
+    assert alpaca_bars.session_of(stamp) == session
+
+
+def test_bar_is_known_at_the_session_close() -> None:
+    b = alpaca_bars.parse_bar("AAPL", raw_bar(date(2024, 1, 10), 185.0), "alpaca:sip")
+    assert b is not None
+    assert b.available_at == datetime(2024, 1, 10, 21, 0, tzinfo=UTC)
+
+
+def test_bar_on_a_non_session_is_skipped() -> None:
+    assert alpaca_bars.parse_bar("AAPL", raw_bar(date(2024, 12, 25), 1.0), "x") is None
+
+
+def test_split_ratios_and_availability() -> None:
+    fwd = parse_split({"id": "a", "symbol": "AAPL", "old_rate": 1, "new_rate": 4,
+                       "ex_date": "2020-08-31"})  # fmt: skip
+    rev = parse_split({"id": "b", "symbol": "GE", "old_rate": 8, "new_rate": 1,
+                       "ex_date": "2021-08-02"})  # fmt: skip
+    assert fwd.ratio == 4.0
+    assert rev.ratio == 0.125
+    assert fwd.available_at == calendar.session_open(date(2020, 8, 31))
+
+
+def test_dividend_on_a_weekend_ex_date_is_known_at_the_next_open() -> None:
+    d = parse_dividend({"id": "c", "symbol": "XYZ", "rate": 0.5, "ex_date": "2024-06-08",
+                        "payable_date": "2024-06-20"})  # fmt: skip
+    assert d.cash == 0.5
+    assert d.available_at == calendar.session_open(date(2024, 6, 10))
+    assert d.payable_date == date(2024, 6, 20)
+
+
+# --- pagination and HTTP --------------------------------------------------------------
+
+
+class FakeFetch:
+    def __init__(self, pages: dict[tuple[str, str], list[dict[str, Any]]]):
+        self.pages = pages
+        self.calls: list[tuple[str, dict[str, str]]] = []
+
+    def __call__(self, path: str, params: dict[str, str]) -> dict[str, Any]:
+        self.calls.append((path, dict(params)))
+        key = (path, params["symbols"])
+        i = int(params.get("page_token", "0"))
+        pages = self.pages.get(key, [{}])
+        page = dict(pages[i])
+        if i + 1 < len(pages):
+            page["next_page_token"] = str(i + 1)
+        return page
+
+
+def test_bars_follow_page_tokens_and_ask_for_raw_prices() -> None:
+    d1, d2 = date(2024, 1, 9), date(2024, 1, 10)
+    fetch = FakeFetch(
+        {
+            ("/v2/stocks/bars", "AAA,BBB"): [
+                {"bars": {"AAA": [raw_bar(d1, 10.0)]}},
+                {"bars": {"AAA": [raw_bar(d2, 11.0)], "BBB": [raw_bar(d2, 5.0)]}},
+            ]
+        }
+    )
+    got = AlpacaData(fetch).daily_bars(["AAA", "BBB"], d1, d2)
+    assert [b.close for b in got["AAA"]] == [10.0, 11.0]
+    assert [b.close for b in got["BBB"]] == [5.0]
+    assert fetch.calls[0][1]["adjustment"] == "raw"
+    assert fetch.calls[1][1]["page_token"] == "1"
+
+
+def _http_error(code: int) -> urllib.error.HTTPError:
+    headers = Message()
+    headers["Retry-After"] = "0"
+    return urllib.error.HTTPError("u", code, "err", headers, io.BytesIO(b"{}"))
+
+
+def test_http_fetch_retries_rate_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = {"n": 0}
+
+    class Resp(io.BytesIO):
+        def __enter__(self) -> Resp:
+            return self
+
+    def urlopen(req: urllib.request.Request, timeout: float) -> Resp:
+        calls["n"] += 1
+        assert req.get_header("Apca-api-key-id") == "kid"
+        if calls["n"] < 3:
+            raise _http_error(429)
+        return Resp(b'{"ok": true}')
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    fetch = http_fetch(config.AlpacaKeys("kid", "sec"), pause=0.0)
+    assert fetch("/v2/x", {}) == {"ok": True}
+    assert calls["n"] == 3
+
+
+def test_http_fetch_reports_client_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    def urlopen(req: urllib.request.Request, timeout: float) -> None:
+        raise _http_error(403)
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    with pytest.raises(alpaca_bars.AlpacaError, match="HTTP 403"):
+        http_fetch(config.AlpacaKeys("kid", "sec"), pause=0.0)("/v2/x", {})
+
+
+# --- ingest with a renamed ticker -----------------------------------------------------
+
+
+def toy_universe() -> Universe:
+    anchor = [Constituent("META", "Meta", "0001326801"), Constituent("KEEP", "Keep", "0")]
+    events = [
+        Event(date(2024, 1, 2), "add", "KEEP", "", "", "t", ""),
+        Event(date(2024, 1, 2), "add", "FB", "", "", "t", ""),
+        Event(date(2024, 1, 10), "rename", "FB", "META", "", "t", ""),
+    ]
+    return Universe(anchor, date(2024, 1, 31), events)
+
+
+def test_ingest_falls_back_to_the_later_ticker_before_the_rename() -> None:
+    days = calendar.sessions(date(2024, 1, 2), date(2024, 1, 12))
+    fetch = FakeFetch(
+        {
+            ("/v2/stocks/bars", "FB,KEEP,META"): [
+                {"bars": {"KEEP": [raw_bar(d, 1.0) for d in days],
+                          "META": [raw_bar(d, 2.0) for d in days if d >= date(2024, 1, 10)]}}
+            ],
+            ("/v2/stocks/bars", "META"): [{"bars": {"META": [raw_bar(d, 3.0) for d in days]}}],
+        }
+    )  # fmt: skip
+    store = PriceStore(connect(":memory:"))
+    stats = ingest_prices.ingest(
+        AlpacaData(fetch), store, toy_universe(), ["FB", "KEEP", "META"], days[0], days[-1]
+    )
+    fb = store.bars("FB", days[0], days[-1], AS_OF)
+    assert [b.session for b in fb] == [d for d in days if d < date(2024, 1, 10)]
+    assert all(b.close == 3.0 and b.source == "alpaca:sip:META" for b in fb)
+    assert stats["fallback"] == 1
+    # The fallback request stops the day before the rename.
+    fallback = [p for path, p in fetch.calls if p["symbols"] == "META" and "timeframe" in p]
+    assert fallback[0]["end"] == "2024-01-09"
+
+
+# --- coverage -------------------------------------------------------------------------
+
+
+def test_coverage_counts_member_sessions_and_finds_stopped_names() -> None:
+    u = toy_universe()
+    store = PriceStore(connect(":memory:"))
+    days = calendar.sessions(date(2024, 1, 2), date(2024, 1, 31))
+    good = [alpaca_bars.parse_bar("META", raw_bar(d, 1.0), "t") for d in days]
+    keep = [alpaca_bars.parse_bar("KEEP", raw_bar(d, 1.0), "t") for d in days[:5]]
+    store.write_bars([b for b in good + keep if b is not None], AS_OF)
+
+    cov = price_coverage(u, store, days[0], days[-1])
+    # Members: KEEP all month, FB before 1/10, META from 1/10. FB has no bars at all.
+    fb_sessions = sum(1 for d in days if d < date(2024, 1, 10))
+    keep_missing = len(days) - 5
+    assert cov.member_sessions == 2 * len(days)
+    assert cov.missing == fb_sessions + keep_missing
+    assert cov.no_data == ["FB"]
+    assert [(s.ticker, s.missing_after_last_bar) for s in cov.stopped_early] == [
+        ("KEEP", keep_missing)
+    ]
+    assert "member-sessions missing" in cov.render()
+
+
+# --- keys -----------------------------------------------------------------------------
+
+
+def test_missing_keys_raise_a_clear_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("APCA_API_KEY_ID", raising=False)
+    monkeypatch.delenv("APCA_API_SECRET_KEY", raising=False)
+    monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
+    with pytest.raises(config.MissingSettingError, match="APCA_API_KEY_ID"):
+        config.alpaca_keys()
+
+
+def test_dotenv_loads_without_overriding_and_keys_never_print(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / ".env").write_text(
+        "# comment\nAPCA_API_KEY_ID='from-file'\nexport APCA_API_SECRET_KEY=s3cret\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
+    monkeypatch.setenv("APCA_API_KEY_ID", "from-env")
+    monkeypatch.delenv("APCA_API_SECRET_KEY", raising=False)
+    keys = config.alpaca_keys()
+    assert keys.key_id == "from-env"
+    assert keys.secret == "s3cret"
+    assert "s3cret" not in repr(keys)

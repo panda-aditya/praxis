@@ -1,0 +1,215 @@
+from __future__ import annotations
+
+import sqlite3
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+
+from praxis import calendar
+from praxis.store.prices import (
+    Bar,
+    CorporateAction,
+    PriceStore,
+    apply_actions_to_holding,
+    bar_problem,
+)
+from praxis.store.schema import MIGRATIONS, connect, migrate
+
+SESSIONS = [date(2021, 3, d) for d in (1, 2, 3, 4, 5, 8)]
+RAW_CLOSES = [100.0, 102.0, 104.0, 26.5, 27.0, 26.0]
+SPLIT_EX, DIV_EX = date(2021, 3, 4), date(2021, 3, 8)
+NOW = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def bar(symbol: str, session: date, close: float, volume: float = 1000.0) -> Bar:
+    return Bar(
+        symbol=symbol,
+        session=session,
+        open=close,
+        high=close * 1.01,
+        low=close * 0.99,
+        close=close,
+        volume=volume,
+        vwap=close,
+        trade_count=10,
+        source="test",
+        available_at=calendar.session_close(session),
+    )
+
+
+def split(symbol: str, ex: date, ratio: float, ident: str = "s1") -> CorporateAction:
+    return CorporateAction(
+        ident, symbol, "split", ex, ratio, None, None, None, "test", calendar.session_open(ex)
+    )
+
+
+def dividend(symbol: str, ex: date, cash: float, ident: str = "d1") -> CorporateAction:
+    return CorporateAction(
+        ident, symbol, "cash_dividend", ex, None, cash, None, None, "test",
+        calendar.session_open(ex),
+    )  # fmt: skip
+
+
+@pytest.fixture
+def store() -> PriceStore:
+    s = PriceStore(connect(":memory:"))
+    s.write_bars([bar("XYZ", d, c) for d, c in zip(SESSIONS, RAW_CLOSES, strict=True)], NOW)
+    s.write_actions([split("XYZ", SPLIT_EX, 4.0), dividend("XYZ", DIV_EX, 0.54)], NOW)
+    return s
+
+
+def closes(bars: list[Bar]) -> list[float]:
+    return [round(b.close, 6) for b in bars]
+
+
+# --- schema ---------------------------------------------------------------------------
+
+
+def test_migrations_apply_once() -> None:
+    conn = connect(":memory:")
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS)
+    migrate(conn)  # no-op
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert {"bars", "corporate_actions"} <= tables
+
+
+def test_newer_schema_is_refused() -> None:
+    conn = sqlite3.connect(":memory:")
+    conn.execute(f"PRAGMA user_version = {len(MIGRATIONS) + 1}")
+    with pytest.raises(RuntimeError, match="newer"):
+        migrate(conn)
+
+
+def test_schema_rejects_a_split_without_a_ratio() -> None:
+    conn = connect(":memory:")
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute(
+            "INSERT INTO corporate_actions VALUES "
+            "('x','XYZ','split','2021-03-04',NULL,NULL,NULL,NULL,'t','2021-03-04T14:30:00+00:00','n')"
+        )
+
+
+# --- point-in-time reads --------------------------------------------------------------
+
+
+def test_a_bar_is_invisible_before_its_close(store: PriceStore) -> None:
+    day = SESSIONS[2]
+    close = calendar.session_close(day)
+    assert store.bars("XYZ", day, day, close - timedelta(seconds=1)) == []
+    assert closes(store.bars("XYZ", day, day, close)) == [104.0]
+
+
+def test_naive_as_of_is_refused(store: PriceStore) -> None:
+    with pytest.raises(ValueError, match="naive"):
+        store.bars("XYZ", SESSIONS[0], SESSIONS[-1], datetime(2021, 3, 9))
+
+
+# --- adjustment, by hand --------------------------------------------------------------
+
+
+def test_split_and_total_return_adjustment_by_hand(store: PriceStore) -> None:
+    as_of = calendar.session_close(SESSIONS[-1])
+    # Split 4-for-1 effective 3/4: earlier prices / 4.
+    assert closes(store.bars("XYZ", SESSIONS[0], SESSIONS[-1], as_of, "split")) == [
+        25.0, 25.5, 26.0, 26.5, 27.0, 26.0,
+    ]  # fmt: skip
+    # Dividend 0.54 ex 3/8 on a previous close of 27: earlier prices * (1 - 0.54/27) = 0.98.
+    assert closes(store.bars("XYZ", SESSIONS[0], SESSIONS[-1], as_of, "total")) == [
+        24.5, 24.99, 25.48, 25.97, 26.46, 26.0,
+    ]  # fmt: skip
+    vols = [b.volume for b in store.bars("XYZ", SESSIONS[0], SESSIONS[-1], as_of, "split")]
+    assert vols == [4000.0, 4000.0, 4000.0, 1000.0, 1000.0, 1000.0]
+
+
+def test_actions_are_unknown_before_their_ex_date(store: PriceStore) -> None:
+    # At the close before the split, the split is not known: prices stay raw.
+    as_of = calendar.session_close(SESSIONS[2])
+    assert closes(store.bars("XYZ", SESSIONS[0], SESSIONS[2], as_of, "total")) == [
+        100.0, 102.0, 104.0,
+    ]  # fmt: skip
+
+
+def test_adding_a_future_split_changes_no_earlier_price(store: PriceStore) -> None:
+    as_of = calendar.session_close(SESSIONS[-1])
+    before = store.bars("XYZ", SESSIONS[0], SESSIONS[-1], as_of, "total")
+    store.write_actions([split("XYZ", date(2021, 3, 15), 2.0, "s-future")], NOW)
+    store.write_actions([dividend("XYZ", date(2021, 3, 12), 1.0, "d-future")], NOW)
+    after = store.bars("XYZ", SESSIONS[0], SESSIONS[-1], as_of, "total")
+    assert before == after
+
+
+def test_reverse_split_and_same_day_dividend() -> None:
+    s = PriceStore(connect(":memory:"))
+    s.write_bars([bar("R", SESSIONS[0], 2.0), bar("R", SESSIONS[1], 20.0)], NOW)
+    # 1-for-10 reverse split with a 0.5 dividend per new share, both ex on 3/2.
+    s.write_actions([split("R", SESSIONS[1], 0.1), dividend("R", SESSIONS[1], 0.5)], NOW)
+    out = s.bars("R", SESSIONS[0], SESSIONS[1], calendar.session_close(SESSIONS[1]), "total")
+    # Previous close per new share is 2.0 / 0.1 = 20; factor = 10 * (1 - 0.5/20) = 9.75.
+    assert closes(out) == [19.5, 20.0]
+
+
+# --- holdings across actions ----------------------------------------------------------
+
+
+def test_holding_across_a_split_and_an_ex_dividend_date() -> None:
+    shares, cash = 10.0, 0.0
+    shares, cash = apply_actions_to_holding(shares, cash, [split("XYZ", SPLIT_EX, 4.0)])
+    assert (shares, cash) == (40.0, 0.0)
+    shares, cash = apply_actions_to_holding(shares, cash, [dividend("XYZ", DIV_EX, 0.54)])
+    assert shares == 40.0
+    assert cash == pytest.approx(21.6)
+    # Value is conserved through the ex-dividend open: 40 * (27 - 0.54) + 21.6 = 40 * 27.
+    assert shares * (27.0 - 0.54) + cash == pytest.approx(40 * 27.0)
+
+
+def test_a_short_pays_the_dividend() -> None:
+    shares, cash = apply_actions_to_holding(-10.0, 1000.0, [dividend("XYZ", DIV_EX, 0.54)])
+    assert shares == -10.0
+    assert cash == pytest.approx(1000.0 - 5.4)
+
+
+def test_same_day_split_applies_before_the_dividend() -> None:
+    acts = [dividend("R", SESSIONS[1], 0.5), split("R", SESSIONS[1], 0.1)]
+    shares, cash = apply_actions_to_holding(100.0, 0.0, acts)
+    assert shares == pytest.approx(10.0)
+    assert cash == pytest.approx(5.0)
+
+
+def test_holding_refuses_actions_from_different_days() -> None:
+    with pytest.raises(ValueError, match="more than one ex-date"):
+        apply_actions_to_holding(1.0, 0.0, [split("A", SESSIONS[0], 2), split("A", SESSIONS[1], 2)])
+
+
+# --- validation -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        ({"low": 0.0}, "non-positive"),
+        ({"high": 50.0}, "outside the low-high range"),
+        ({"volume": -1.0}, "negative volume"),
+    ],
+)
+def test_bad_bars_are_rejected(change: dict[str, float], problem: str) -> None:
+    from dataclasses import replace
+
+    b = replace(bar("XYZ", SESSIONS[0], 100.0), **change)  # type: ignore[arg-type]
+    assert problem in (bar_problem(b) or "")
+    with pytest.raises(ValueError, match=problem):
+        PriceStore(connect(":memory:")).write_bars([b], NOW)
+
+
+def test_bad_actions_are_rejected() -> None:
+    with pytest.raises(ValueError, match="bad split"):
+        split("XYZ", SPLIT_EX, 0.0)
+    with pytest.raises(ValueError, match="bad dividend"):
+        dividend("XYZ", DIV_EX, -1.0)
+
+
+def test_last_bar_on_or_before(store: PriceStore) -> None:
+    as_of = calendar.session_close(SESSIONS[-1])
+    got = store.last_bar_on_or_before("XYZ", date(2021, 3, 7), as_of)  # a Sunday
+    assert got is not None
+    assert got.session == date(2021, 3, 5)
+    assert store.last_bar_on_or_before("XYZ", date(2021, 2, 1), as_of) is None

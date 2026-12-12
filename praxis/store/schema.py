@@ -1,0 +1,118 @@
+"""SQLite schema for the point-in-time store.
+
+Every row records ``available_at``: the UTC time it became knowable. Reads filter on it,
+so a backtest can ask "what was known at time T?" without seeing later information.
+
+- ``bars``: raw (unadjusted) daily OHLCV. Knowable at the session's close.
+- ``corporate_actions``: splits and cash dividends. Knowable from the open of the ex-date,
+  which is when they first change prices; the source gives no declaration date, so this is
+  the earliest time Praxis treats them as known.
+- ``sec_filings``: each 10-K and 10-Q, with EDGAR's acceptance time and the SIC code from its
+  header. Usable from the first session close after acceptance
+  (``praxis.calendar.first_close_after``).
+- ``sec_facts``: XBRL facts, each carrying its filing's ``available_at``. A restated value
+  arrives in a later filing as a new row; the original is kept.
+
+Times are stored as ISO 8601 text in UTC (``YYYY-MM-DDTHH:MM:SS+00:00``) and dates as
+``YYYY-MM-DD``, so text comparison orders them correctly. Migrations apply in order and
+are tracked with SQLite's ``user_version``, as in Lumina.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+MIGRATIONS: tuple[str, ...] = (
+    # 1: prices and corporate actions
+    """
+    CREATE TABLE bars (
+        symbol        TEXT NOT NULL,
+        session       TEXT NOT NULL,
+        open          REAL NOT NULL,
+        high          REAL NOT NULL,
+        low           REAL NOT NULL,
+        close         REAL NOT NULL,
+        volume        REAL NOT NULL,
+        vwap          REAL,
+        trade_count   INTEGER,
+        source        TEXT NOT NULL,
+        available_at  TEXT NOT NULL,
+        ingested_at   TEXT NOT NULL,
+        PRIMARY KEY (symbol, session)
+    ) WITHOUT ROWID;
+
+    CREATE TABLE corporate_actions (
+        id            TEXT PRIMARY KEY,
+        symbol        TEXT NOT NULL,
+        kind          TEXT NOT NULL CHECK (kind IN ('split', 'cash_dividend')),
+        ex_date       TEXT NOT NULL,
+        ratio         REAL,
+        cash          REAL,
+        record_date   TEXT,
+        payable_date  TEXT,
+        source        TEXT NOT NULL,
+        available_at  TEXT NOT NULL,
+        ingested_at   TEXT NOT NULL,
+        CHECK ((kind = 'split' AND ratio IS NOT NULL AND ratio > 0 AND cash IS NULL)
+            OR (kind = 'cash_dividend' AND cash IS NOT NULL AND cash >= 0 AND ratio IS NULL))
+    );
+    CREATE INDEX corporate_actions_by_symbol ON corporate_actions (symbol, ex_date);
+    """,
+    # 2: SEC filings and XBRL facts
+    """
+    CREATE TABLE sec_filings (
+        accn          TEXT PRIMARY KEY,
+        cik           TEXT NOT NULL,
+        form          TEXT NOT NULL,
+        filed         TEXT NOT NULL,
+        report_date   TEXT,
+        accepted_at   TEXT NOT NULL,
+        acceptance_source TEXT NOT NULL CHECK (acceptance_source IN ('edgar', 'filed_date')),
+        available_at  TEXT NOT NULL,
+        sic           INTEGER,
+        ingested_at   TEXT NOT NULL
+    ) WITHOUT ROWID;
+    CREATE INDEX sec_filings_by_cik ON sec_filings (cik, available_at);
+
+    CREATE TABLE sec_facts (
+        cik           TEXT NOT NULL,
+        namespace     TEXT NOT NULL,
+        tag           TEXT NOT NULL,
+        unit          TEXT NOT NULL,
+        start         TEXT NOT NULL DEFAULT '',
+        end           TEXT NOT NULL,
+        val           REAL NOT NULL,
+        fy            INTEGER,
+        fp            TEXT,
+        form          TEXT NOT NULL,
+        filed         TEXT NOT NULL,
+        accn          TEXT NOT NULL,
+        available_at  TEXT NOT NULL,
+        PRIMARY KEY (cik, namespace, tag, unit, start, end, accn)
+    ) WITHOUT ROWID;
+    CREATE INDEX sec_facts_by_available ON sec_facts (cik, available_at);
+    """,
+)
+
+
+def connect(path: Path | str) -> sqlite3.Connection:
+    """Open (creating if needed) a store and bring its schema up to date."""
+    conn = sqlite3.connect(str(path))
+    conn.execute("PRAGMA foreign_keys = ON")
+    migrate(conn)
+    return conn
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    (version,) = conn.execute("PRAGMA user_version").fetchone()
+    if version > len(MIGRATIONS):
+        raise RuntimeError(f"store schema {version} is newer than this code ({len(MIGRATIONS)})")
+    for i in range(version, len(MIGRATIONS)):
+        # One transaction per migration, so a failure leaves the previous version intact.
+        try:
+            conn.executescript(f"BEGIN;\n{MIGRATIONS[i]}\nPRAGMA user_version = {i + 1};\nCOMMIT;")
+        except sqlite3.Error:
+            if conn.in_transaction:
+                conn.rollback()
+            raise

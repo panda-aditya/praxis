@@ -13,12 +13,12 @@ htmlcov/
 
 # Data: raw data and local databases never go in git.
 # Small committed summaries live under results/ and journal/.
-data/
+/data/
 *.sqlite
 *.sqlite3
 *.db
 *.parquet
-cache/
+/cache/
 
 # Secrets
 .env
