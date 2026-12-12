@@ -191,5 +191,15 @@ class FactStore:
         )
         return [(from_iso(r[0]), int(r[1])) for r in rows]
 
+    def accessions_with_facts(self) -> set[str]:
+        return {r[0] for r in self.conn.execute("SELECT DISTINCT accn FROM sec_facts")}
+
+    def stored_sics(self, cik: str) -> dict[str, int]:
+        """SIC codes already read from filing headers, by accession number."""
+        rows = self.conn.execute(
+            "SELECT accn, sic FROM sec_filings WHERE cik = ? AND sic IS NOT NULL", (cik,)
+        )
+        return {str(a): int(s) for a, s in rows}
+
     def ciks(self) -> list[str]:
         return [r[0] for r in self.conn.execute("SELECT DISTINCT cik FROM sec_filings")]

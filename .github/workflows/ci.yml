@@ -52,6 +52,6 @@ jobs:
       - name: Tests
         run: uv run pytest -q
 
-      - name: Trial registry is append-only
+      - name: Trial registry and live journal are append-only
         shell: bash
         run: uv run python jobs/check_registry.py --against "${{ github.event.pull_request.base.sha || github.event.before }}"

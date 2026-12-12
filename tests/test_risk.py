@@ -201,6 +201,17 @@ def test_notional_is_measured_at_the_protection_price() -> None:
     assert checked.reason == "OrderNotional"
 
 
+def test_a_sell_is_bounded_at_the_top_of_the_band() -> None:
+    # A sell limit is a floor, so 96 shares sold at a $95 limit can fill at $105 or more:
+    # $9,120 at the limit, but up to $10,080 at the top of the band, over the $10,000 limit.
+    ok = RiskGate(LIMITS).check(request("sell", 95, position=200), T0)
+    assert ok.approved
+    assert ok.limit_price == Decimal("95.00")
+    assert ok.max_notional == Decimal("9975.00")  # 95 x $105
+    over = RiskGate(LIMITS).check(request("sell", 96, position=200), T0)
+    assert (over.approved, over.reason) == (False, "OrderNotional")
+
+
 def test_the_position_limit_counts_the_position_and_open_orders() -> None:
     # $20,000 / $105 = 190 shares at most, long or short. Each case gets its own gate,
     # because a gate allows only two orders per symbol.

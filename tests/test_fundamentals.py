@@ -21,11 +21,19 @@ from praxis import calendar
 from praxis.fundamentals import CompanyFacts, Snapshot, snapshot
 from praxis.ingest.sec_facts import (
     SecData,
+    SecError,
     facts_from_companyfacts,
     filings_from_submissions,
     header_url,
     ingest_company,
     parse_header,
+)
+from praxis.ingest.sec_index import (
+    IndexEntry,
+    business_days,
+    index_url,
+    parse_master_index,
+    refresh,
 )
 from praxis.store.facts import Fact, FactStore, Filing, assumed_acceptance
 from praxis.store.schema import connect
@@ -323,3 +331,78 @@ def test_ingest_round_trip_matches_direct_parsing() -> None:
     stored: Snapshot = snapshot(store.facts(APPLE, NOW), NOW)
     assert stored == snapshot(facts(APPLE), NOW)
     assert {sic for _, sic in store.sic_history(APPLE)} == {3571}
+
+
+def test_a_second_ingest_reads_no_filing_header_again() -> None:
+    store = FactStore(connect(":memory:"))
+    ingest_company(SecData(FixtureFetch(APPLE)), store, APPLE, SINCE)
+    again = FixtureFetch(APPLE)
+    ingest_company(SecData(again), store, APPLE, SINCE)
+    assert not [u for u in again.urls if u.endswith(".hdr.sgml")]
+    assert {sic for _, sic in store.sic_history(APPLE)} == {3571}
+
+
+# --- daily index refresh ------------------------------------------------------------------
+
+
+def master_index(rows: list[tuple[str, str, str]]) -> bytes:
+    head = (
+        "Description:           Daily Index of EDGAR Dissemination Feed\n"
+        "CIK|Company Name|Form Type|Date Filed|File Name\n" + "-" * 80 + "\n"
+    )
+    body = "".join(
+        f"{int(cik)}|SOME CO|{form}|20261104|edgar/data/{int(cik)}/{accn}.txt\n"
+        for cik, form, accn in rows
+    )
+    return (head + body).encode("latin-1")
+
+
+def test_the_daily_index_is_parsed() -> None:
+    entries = parse_master_index(
+        master_index([(APPLE, "10-Q", "0000320193-26-000101"), ("12", "8-K", "x-1")]).decode()
+    )
+    assert entries == [
+        IndexEntry(APPLE, "10-Q", date(2026, 11, 4), "0000320193-26-000101"),
+        IndexEntry("0000000012", "8-K", date(2026, 11, 4), "x-1"),
+    ]
+    assert index_url(date(2026, 11, 4)).endswith("/2026/QTR4/master.20261104.idx")
+    # Weekdays only, ending on (and including) the given day.
+    assert business_days(date(2026, 11, 9), 3) == [
+        date(2026, 11, 5), date(2026, 11, 6), date(2026, 11, 9)
+    ]  # fmt: skip
+
+
+def test_refresh_re_ingests_only_companies_with_unstored_reports() -> None:
+    store = FactStore(connect(":memory:"))
+    ingest_company(SecData(FixtureFetch(APPLE)), store, APPLE, SINCE)
+    stored = sorted(store.accessions_with_facts())[0]
+
+    class IndexFetch(FixtureFetch):
+        def __init__(self, indexes: dict[str, bytes]):
+            super().__init__(APPLE)
+            self.indexes = indexes
+
+        def __call__(self, url: str) -> bytes:
+            if "/daily-index/" in url:
+                self.urls.append(url)
+                if url not in self.indexes:
+                    raise SecError(f"HTTP 404 for {url}")  # a holiday
+                return self.indexes[url]
+            return super().__call__(url)
+
+    monday, tuesday = date(2026, 11, 2), date(2026, 11, 3)
+    unchanged = IndexFetch({
+        index_url(monday): master_index([(APPLE, "10-Q", stored), (MICROSOFT, "8-K", "m-1")]),
+    })  # fmt: skip
+    stats = refresh(SecData(unchanged), store, {APPLE}, tuesday, 2, SINCE)
+    assert stats == {"reports": 1, "companies": 0}
+    assert all("/daily-index/" in u for u in unchanged.urls)  # nothing else was fetched
+
+    new = IndexFetch({
+        index_url(tuesday): master_index(
+            [(APPLE, "10-Q", "0000320193-26-000101"), (MICROSOFT, "10-Q", "m-2")]
+        ),
+    })  # fmt: skip
+    stats = refresh(SecData(new), store, {APPLE}, tuesday, 2, SINCE)
+    assert stats == {"reports": 1, "companies": 1}  # Microsoft is not followed
+    assert any(u.endswith(f"/companyfacts/CIK{APPLE}.json") for u in new.urls)

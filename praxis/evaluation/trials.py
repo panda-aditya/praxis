@@ -17,27 +17,25 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import statistics
-import time
-from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Mapping
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from praxis import chain
 from praxis.timeutil import to_iso, utc_now
 
-GENESIS = "0" * 64
+GENESIS = chain.GENESIS
+_canonical = chain.canonical
+_line_hash = chain.line_hash
+extends = chain.extends
 
 
-class RegistryError(RuntimeError):
+class RegistryError(chain.ChainError):
     pass
-
-
-def _canonical(x: Any) -> str:
-    return json.dumps(x, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
 
 def config_hash(config: Mapping[str, Any]) -> str:
@@ -73,36 +71,8 @@ class Trial:
         }
 
 
-def _line_hash(body: Mapping[str, Any]) -> str:
-    return hashlib.sha256(_canonical(body).encode()).hexdigest()
-
-
-def extends(old: str, new: str) -> bool:
-    """Whether the registry text ``new`` keeps every line of ``old`` unchanged, in order,
-    and only adds lines after them."""
-    return new.startswith(old) and (not old or old.endswith("\n"))
-
-
-@contextmanager
-def _locked(path: Path, timeout: float = 30.0) -> Iterator[None]:
-    """An exclusive lock file next to the registry, so two writers cannot both append
-    the same sequence number."""
-    lock = path.with_name(path.name + ".lock")
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    deadline = time.monotonic() + timeout
-    while True:
-        try:
-            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            break
-        except FileExistsError:
-            if time.monotonic() > deadline:
-                raise RegistryError(f"{lock} is held by another writer") from None
-            time.sleep(0.05)
-    try:
-        yield
-    finally:
-        os.close(fd)
-        lock.unlink(missing_ok=True)
+def _locked(path: Path, timeout: float = 30.0) -> AbstractContextManager[None]:
+    return chain.locked(path, timeout, RegistryError)
 
 
 class Registry:

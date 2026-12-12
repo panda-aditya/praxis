@@ -10,6 +10,7 @@ A systematic trading research platform, in development. The point-in-time data l
 - **Evaluation.** Walk-forward and purged k-fold splits with an embargo, the deflated Sharpe ratio, the probability of backtest overfitting, and an append-only, hash-chained registry of every configuration tried.
 - **Portfolio construction.** A Ledoit-Wolf shrinkage risk model and a dollar-, beta- and sector-neutral optimiser with position and leverage caps and a turnover cost, plus factor and sector attribution.
 - **Pre-trade risk.** [Fulcrum](https://github.com/panda-aditya/fulcrum)'s C++ risk engine, built into Praxis through pybind11. Every order is checked as a limit order at the protection price that is then sent to the broker, and dollars and shares become Fulcrum's integer ticks in one audited module (`praxis/risk.py`).
+- **Live paper trading (not yet switched on).** A daily job (`praxis/live/`, `.github/workflows/trade.yml`) that sizes the portfolio at the close, sends limit-on-open orders to an Alpaca **paper** account and checks the next day's fills against them. Every order is recorded in an append-only, hash-chained journal and pushed before it is sent, with deterministic order ids so a retry never sends an order twice. A failure, or a position the journal cannot explain, stops trading until a person looks.
 
 ## What it will do
 

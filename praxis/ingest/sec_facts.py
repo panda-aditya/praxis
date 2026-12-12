@@ -207,6 +207,9 @@ class SecData:
         doc: dict[str, Any] = json.loads(self._fetch(url))
         return doc
 
+    def text(self, url: str) -> str:
+        return self._fetch(url).decode("latin-1")
+
     def submissions(self, cik: str, since: date) -> list[Filing]:
         main = self.json(f"{DATA_URL}/submissions/CIK{cik}.json")
         pages = [main]
@@ -242,9 +245,11 @@ def ingest_company(source: SecData, store: FactStore, cik: str, since: date) -> 
     by_accn = {f.accn: f for f in filings}
     facts, extra = facts_from_companyfacts(cik, source.company_facts(cik), by_accn, since)
 
+    # A filing's header never changes, so a SIC code already stored is not fetched again.
+    known = store.stored_sics(cik)
     with_sic: list[Filing] = []
     for f in sic_filings(filings):
-        _, sic = source.header(cik, f.accn)
+        sic = known[f.accn] if f.accn in known else source.header(cik, f.accn)[1]
         with_sic.append(replace(f, sic=sic))
     sics = {f.accn: f for f in with_sic}
     all_filings = [sics.get(f.accn, f) for f in filings] + extra

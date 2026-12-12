@@ -1,0 +1,453 @@
+"""The daily live job, run after the close against the Alpaca **paper** account.
+
+One run, for the session that has just closed (the *decision session*) and the session
+whose opening auction the orders go to (the *trade session*). One run at a time: a lock
+next to the journal refuses a second.
+
+1. Refuse to start while an earlier run is unresolved (it failed or never finished) and
+   nobody has acknowledged it. A failure stops trading until a person looks. The one
+   exception is a retry for the same trade session, which completes the failed run.
+2. Reconcile every earlier session with a position baseline. Any unexplained difference
+   fails the run before anything is sent, and the session stays open.
+3. Check the account is active. If the journal already has a complete intent batch for
+   the trade session, this is a retry: send only the approved intents the broker does
+   not have, each checked by Fulcrum again against the account as it is now.
+4. Otherwise refuse if any order is still open, record every position as the next
+   baseline, and compute targets: on a rebalance session from the strategy at the
+   decision close, sized in whole shares from the equity at that close; between
+   rebalances, the last rebalance's target shares for a few sessions, so unfilled orders
+   and the second leg of a flip are completed. Diff against positions, skip what cannot
+   be traded (a split at the open, a short the broker will not lend), run every order
+   through Fulcrum, check the worst-case book and buying power, journal the batch, push
+   the journal, then send the approved orders as limit-on-open orders at the checked
+   protection price, checking the order window before each send.
+
+A dry run does steps 3-4 up to and including the risk checks, prints the orders and writes
+and sends nothing. Alpaca takes opening-auction orders from 19:00 New York time until
+09:28 on the trade session; a real run outside that window is refused, and no order is
+sent within a minute of its close.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+import uuid
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Protocol
+
+from praxis import calendar, chain
+from praxis.live.broker import Broker
+from praxis.live.journal import Journal, JournalError
+from praxis.live.orders import (
+    Planned,
+    Recheck,
+    RunError,
+    Skip,
+    check_all,
+    check_gross,
+    check_worst_case,
+    plan,
+    record_intents,
+    send_batch,
+    short_blockers,
+    target_shares,
+)
+from praxis.live.reconcile import reconcile
+from praxis.risk import Checked, Limits, RiskGate
+from praxis.timeutil import require_utc, utc_now
+
+OPG_OPENS = time(19, 0)  # New York time, the evening of the decision session
+OPG_CLOSES = time(9, 28)  # New York time, the morning of the trade session
+SEND_MARGIN = timedelta(minutes=1)  # no order is sent this close to the window's end
+RUN_ID = re.compile(r"\d{8}-[0-9a-f]{8}")
+
+
+@dataclass(frozen=True)
+class Targets:
+    weights: Mapping[str, float]  # signed fractions of equity; absent means flat
+    closes: Mapping[str, Decimal]  # decision-session closes, for sizing and risk
+    equity: Decimal  # cash plus positions at those closes
+    rebalance: bool = True  # False: no new targets this session
+
+
+class TargetSource(Protocol):
+    def targets(
+        self, decision_session: date, positions: Mapping[str, Decimal], cash: Decimal
+    ) -> Targets: ...
+
+
+@dataclass(frozen=True)
+class LiveConfig:
+    """Risk limits as fractions of account equity, turned into dollar limits each run."""
+
+    max_order_fraction: float = 0.04
+    max_position_fraction: float = 0.03
+    max_order_shares: int = 10_000
+    price_band: Decimal = Decimal("0.05")
+    max_gross: float = 1.05  # the targets
+    max_worst_gross: float = 1.6  # any mix of orders filling and missing
+    max_loss_fraction: float = 0.05
+    carry_sessions: int = 5  # sessions a rebalance's targets are worked towards
+
+    def limits(self, equity: Decimal) -> Limits:
+        def frac(f: float) -> Decimal:
+            return (equity * Decimal(repr(f))).quantize(Decimal("0.01"))
+
+        return Limits(
+            max_order_notional=frac(self.max_order_fraction),
+            max_position_value=frac(self.max_position_fraction),
+            max_order_shares=self.max_order_shares,
+            price_band=self.price_band,
+            max_loss=frac(self.max_loss_fraction),
+        )
+
+
+@dataclass
+class Outcome:
+    run_id: str
+    decision_session: date
+    trade_session: date
+    planned: list[Planned]
+    checked: list[Checked]
+    sent: int
+    retry: bool
+
+
+def sessions_for(now: datetime) -> tuple[date, date]:
+    """The last session that has closed by ``now``, and the session after it."""
+    now = require_utc(now)
+    d = calendar.session_on_or_before(now.astimezone(calendar.NEW_YORK).date())
+    if calendar.session_close(d) > now:
+        d = calendar.previous_session(d)
+    return d, calendar.next_session(d)
+
+
+def window(decision: date, trade: date) -> tuple[datetime, datetime]:
+    return (
+        datetime.combine(decision, OPG_OPENS, calendar.NEW_YORK),
+        datetime.combine(trade, OPG_CLOSES, calendar.NEW_YORK),
+    )
+
+
+def in_order_window(now: datetime, decision: date, trade: date) -> bool:
+    opens, closes = window(decision, trade)
+    return opens <= now < closes - SEND_MARGIN
+
+
+def run(
+    *,
+    broker: Broker,
+    journal: Journal,
+    source: TargetSource,
+    no_trade: Callable[[date, list[str]], Mapping[str, str]],
+    config: LiveConfig = LiveConfig(),
+    clock: Callable[[], datetime] = utc_now,
+    dry_run: bool = False,
+    kill_switch: bool = False,
+    acknowledge: str | None = None,
+    persist: Callable[[], None] = lambda: None,
+    log: Callable[[str], None] = print,
+) -> Outcome:
+    if dry_run:
+        return _start(broker, journal, source, no_trade, config, clock, True, kill_switch,
+                      acknowledge, persist, log)  # fmt: skip
+    lock = journal.path.with_name(journal.path.name + ".run")
+    try:
+        with chain.locked(lock, timeout=0.5, error=RunError):
+            return _start(broker, journal, source, no_trade, config, clock, False,
+                          kill_switch, acknowledge, persist, log)  # fmt: skip
+    except JournalError as e:
+        raise RunError(str(e)) from e
+
+
+def _start(
+    broker: Broker,
+    journal: Journal,
+    source: TargetSource,
+    no_trade: Callable[[date, list[str]], Mapping[str, str]],
+    config: LiveConfig,
+    clock: Callable[[], datetime],
+    dry_run: bool,
+    kill_switch: bool,
+    acknowledge: str | None,
+    persist: Callable[[], None],
+    log: Callable[[str], None],
+) -> Outcome:
+    now = clock()
+    decision, trade = sessions_for(now)
+    run_id = f"{trade:%Y%m%d}-{uuid.uuid4().hex[:8]}"
+    if not dry_run and not in_order_window(now, decision, trade):
+        raise RunError(
+            f"{now:%Y-%m-%d %H:%M} UTC is outside the opening-auction order window for "
+            f"{trade} (19:00 New York on {decision} to 09:27 on {trade})"
+        )
+    if acknowledge is not None and not RUN_ID.fullmatch(acknowledge):
+        raise RunError(f"{acknowledge!r} is not a run id")
+
+    retry = bool(journal.intents(trade))
+    failed = journal.unresolved_failure()
+    if failed is not None and not dry_run:
+        same_session = failed["trade_session"] == trade.isoformat()
+        if acknowledge == failed["run_id"]:
+            journal.append("acknowledged", clock(), run_id=failed["run_id"], by_run=run_id)
+        elif not (retry and same_session) or journal.batch_cancelled(trade):
+            raise RunError(
+                f"run {failed['run_id']} for {failed['trade_session']} did not finish; "
+                f"look at the journal, then rerun with --acknowledge {failed['run_id']}"
+            )
+
+    if not dry_run:
+        journal.append(
+            "run_started",
+            clock(),
+            run_id=run_id,
+            decision_session=decision.isoformat(),
+            trade_session=trade.isoformat(),
+            retry=retry,
+            kill_switch=kill_switch,
+        )
+    try:
+        outcome = _run(
+            broker, journal, source, no_trade, config, clock, dry_run, kill_switch, persist,
+            log, run_id, decision, trade, retry,
+        )  # fmt: skip
+    except Exception as e:
+        if not dry_run:
+            journal.append("run_failed", clock(), run_id=run_id, error=f"{type(e).__name__}: {e}")
+        raise
+    if not dry_run:
+        journal.append(
+            "run_finished",
+            clock(),
+            run_id=run_id,
+            planned=len(outcome.planned),
+            approved=sum(c.approved for c in outcome.checked),
+            sent=outcome.sent,
+        )
+        if failed is not None and failed["run_id"] != acknowledge:
+            # The same session's failed run, now completed by this retry.
+            journal.append("acknowledged", clock(), run_id=failed["run_id"], by_run=run_id)
+    return outcome
+
+
+def _run(
+    broker: Broker,
+    journal: Journal,
+    source: TargetSource,
+    no_trade: Callable[[date, list[str]], Mapping[str, str]],
+    config: LiveConfig,
+    clock: Callable[[], datetime],
+    dry_run: bool,
+    kill_switch: bool,
+    persist: Callable[[], None],
+    log: Callable[[str], None],
+    run_id: str,
+    decision: date,
+    trade: date,
+    retry: bool,
+) -> Outcome:
+    deadline = window(decision, trade)[1] - SEND_MARGIN
+    if not dry_run:
+        done = journal.reconciled_sessions()
+        for day in journal.snapshot_sessions():
+            if day not in done and date.fromisoformat(day) <= decision:
+                rec = reconcile(journal, broker, date.fromisoformat(day), run_id, clock)
+                log(f"reconciled {day}: {len(rec.filled)} symbols filled")
+                if not rec.clean:
+                    raise RunError(f"unexplained differences for {day}: {rec.unexplained}")
+
+    account = broker.account()
+    if account.status != "ACTIVE" or account.trading_blocked:
+        raise RunError(f"account is {account.status}, trading blocked: {account.trading_blocked}")
+
+    if retry:
+        if journal.batch_cancelled(trade):
+            log(f"the batch for {trade} was cancelled after a refusal: nothing to send")
+            return Outcome(run_id, decision, trade, [], [], 0, True)
+        log(f"retry for {trade}: sending approved intents the broker does not have")
+        if dry_run:
+            return Outcome(run_id, decision, trade, [], [], 0, True)
+        positions = broker.positions()
+        symbols = sorted({i["symbol"] for i in journal.intents(trade)})
+        recheck = Recheck(
+            RiskGate(config.limits(account.equity), kill_switch=kill_switch),
+            {p.symbol: p.qty for p in positions},
+            no_trade(trade, symbols),
+        )
+        persist()
+        sent = send_batch(journal, broker, run_id, trade, clock, deadline, recheck)
+        return Outcome(run_id, decision, trade, [], [], sent, True)
+
+    open_orders = broker.orders(status="open")
+    if open_orders:
+        ids = ", ".join(o.client_order_id for o in open_orders[:5])
+        raise RunError(f"{len(open_orders)} orders are still open ({ids}); nothing is sent")
+
+    positions = broker.positions()
+    if not dry_run:
+        journal.append(
+            "positions",
+            clock(),
+            run_id=run_id,
+            decision_session=decision.isoformat(),
+            trade_session=trade.isoformat(),
+            positions={p.symbol: str(p.qty) for p in positions},
+        )
+    targets = source.targets(decision, {p.symbol: p.qty for p in positions}, account.cash)
+    shares = _target_shares(journal, targets, config, decision, run_id, dry_run, clock, log)
+    if shares is None:
+        return Outcome(run_id, decision, trade, [], [], 0, False)
+
+    symbols = sorted(set(shares) | {p.symbol for p in positions})
+    planned, skips = plan(shares, positions, targets.closes, no_trade(trade, symbols))
+    blocked = short_blockers(broker, planned)
+    if blocked and not account.shorting_enabled:
+        raise RunError("the account cannot sell short: enable shorting or change the targets")
+    skips += [Skip(p.symbol, blocked[p.symbol]) for p in planned if p.symbol in blocked]
+    planned = [p for p in planned if p.symbol not in blocked]
+
+    gate = RiskGate(config.limits(account.equity), kill_switch=kill_switch)
+    checked = check_all(gate, planned, clock())
+    check_worst_case(positions, planned, checked, targets.closes, targets.equity,
+                     config.max_worst_gross, account.buying_power)  # fmt: skip
+    _show(planned, checked, skips, log)
+    if dry_run:
+        return Outcome(run_id, decision, trade, planned, checked, 0, False)
+
+    for s in skips:
+        journal.append("skipped", clock(), run_id=run_id, trade_session=trade.isoformat(),
+                       symbol=s.symbol, reason=s.reason)  # fmt: skip
+    record_intents(journal, run_id, trade, planned, checked, clock)
+    persist()
+    sent = send_batch(journal, broker, run_id, trade, clock, deadline)
+    return Outcome(run_id, decision, trade, planned, checked, sent, False)
+
+
+def _target_shares(
+    journal: Journal,
+    targets: Targets,
+    config: LiveConfig,
+    decision: date,
+    run_id: str,
+    dry_run: bool,
+    clock: Callable[[], datetime],
+    log: Callable[[str], None],
+) -> dict[str, int] | None:
+    """New target shares on a rebalance; otherwise the last rebalance's, while they are
+    at most ``carry_sessions`` old; otherwise None (hold)."""
+    if targets.rebalance:
+        shares = target_shares(targets.weights, targets.equity, targets.closes)
+        check_gross(shares, targets.closes, targets.equity, config.max_gross)
+        if not dry_run:
+            journal.append("targets", clock(), run_id=run_id,
+                           decision_session=decision.isoformat(), shares=shares)  # fmt: skip
+        return shares
+    last = journal.latest_targets()
+    oldest = calendar.sessions_before(decision, config.carry_sessions)
+    if last is None or date.fromisoformat(last["decision_session"]) < oldest:
+        log(f"{decision} is not a rebalance session: holding")
+        return None
+    log(f"{decision}: working towards the {last['decision_session']} targets")
+    return {s: int(q) for s, q in last["shares"].items()}
+
+
+def _show(
+    planned: list[Planned], checked: list[Checked], skips: list[Skip], log: Callable[[str], None]
+) -> None:
+    for p, c in zip(planned, checked, strict=True):
+        verdict = f"{c.limit_price}" if c.approved else f"REJECTED {c.reason}"
+        log(f"  {p.side:4} {p.qty:>6} {p.symbol:6} (now {p.position}, target {p.target}) {verdict}")
+    for s in skips:
+        log(f"  skip {s.symbol}: {s.reason}")
+
+
+def accept(journal: Journal, trade_session: date, note: str) -> None:
+    """A person explains a session's unexplained differences, so later runs may trade."""
+    if not note.strip():
+        raise RunError("say what explains the differences")
+    if trade_session.isoformat() not in journal.snapshot_sessions():
+        raise RunError(f"no run recorded positions for {trade_session}")
+    journal.append("discrepancies_accepted", trade_session=trade_session.isoformat(),
+                   note=note.strip())  # fmt: skip
+
+
+def _shell(command: str) -> Callable[[], None]:
+    def persist() -> None:
+        done = subprocess.run(command, shell=True, check=False)
+        if done.returncode != 0:
+            raise RunError(f"saving the journal failed ({command!r} exited {done.returncode})")
+
+    return persist
+
+
+def main(argv: list[str] | None = None) -> int:
+    from praxis.config import alpaca_keys, load_dotenv
+    from praxis.live.broker import AlpacaPaperBroker
+    from praxis.live.sources import StoreTargets, split_check
+
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--journal", type=Path, default=Path("journal/live.jsonl"))
+    ap.add_argument("--db", type=Path, default=Path("data/praxis.sqlite"))
+    ap.add_argument("--acknowledge", default=None, help="run id of a failed run to clear")
+    ap.add_argument("--kill-switch", action="store_true", help="reject every order")
+    ap.add_argument("--schedule", choices=["daily", "weekly", "monthly"], default="monthly")
+    ap.add_argument(
+        "--persist-cmd",
+        default=None,
+        help="shell command that saves the journal somewhere durable; it runs after the "
+        "intents are journalled and before the first order is sent, and must succeed",
+    )
+    ap.add_argument(
+        "--accept",
+        type=date.fromisoformat,
+        metavar="TRADE_SESSION",
+        help="accept that session's unexplained differences (with --note)",
+    )
+    ap.add_argument("--note", default="")
+    args = ap.parse_args(argv)
+
+    if args.accept:
+        try:
+            accept(Journal(args.journal), args.accept, args.note)
+        except RunError as e:
+            print(f"not accepted: {e}", file=sys.stderr)
+            return 1
+        print(f"accepted the differences for {args.accept}")
+        return 0
+
+    load_dotenv()
+    keys = alpaca_keys()
+    broker = AlpacaPaperBroker(keys)
+    try:
+        out = run(
+            broker=broker,
+            journal=Journal(args.journal),
+            source=StoreTargets(args.db, schedule=args.schedule),
+            no_trade=split_check(keys),
+            dry_run=args.dry_run,
+            kill_switch=args.kill_switch,
+            acknowledge=args.acknowledge,
+            persist=_shell(args.persist_cmd) if args.persist_cmd else lambda: None,
+        )
+    except RunError as e:
+        print(f"run failed: {e}", file=sys.stderr)
+        return 1
+    approved = sum(c.approved for c in out.checked)
+    print(
+        f"{'dry run' if args.dry_run else 'run'} {out.run_id}: decision {out.decision_session}, "
+        f"trade {out.trade_session}; {len(out.planned)} orders planned, {approved} approved, "
+        f"{out.sent} sent"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -250,10 +250,18 @@ class RiskGate:
             ),
         )
         limit_price = from_ticks(protection)
-        return Checked(
-            request,
-            reason is None,
-            None if reason is None else fc.reject_reason_name(reason),
-            limit_price,
-            limit_price * request.shares,
-        )
+        name = None if reason is None else fc.reject_reason_name(reason)
+        # A buy limit caps the price paid, so its notional is at most shares x limit. A
+        # sell limit is a floor: it can fill above. Its exposure is bounded instead at the
+        # top of the band, the buy protection price, and must fit the notional limit too.
+        # (A plain sell limit-on-open cannot enforce a hard ceiling if the open gaps past
+        # the band; this bound is what orders are sized and checked against.)
+        worst = limit_price
+        if request.side == "sell":
+            upper = self._engine.market_protection_price(account, fc.Side.Buy, reference)
+            assert upper is not None
+            worst = from_ticks(upper)
+        max_notional = worst * request.shares
+        if name is None and max_notional > self.limits.max_order_notional:
+            name = "OrderNotional"
+        return Checked(request, name is None, name, limit_price, max_notional)

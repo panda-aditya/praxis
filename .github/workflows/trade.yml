@@ -1,0 +1,101 @@
+name: Trade
+
+# The daily live job against the Alpaca paper account. It runs at 01:30 UTC, Tuesday to
+# Saturday: 20:30 or 21:30 New York time after each weekday session, inside the window in
+# which Alpaca accepts orders for the next opening auction (19:00 to 09:28 New York time).
+#
+# Scheduled runs are dry runs (risk-checked, printed, nothing sent or journalled) until
+# the repository variable PRAXIS_LIVE is set to "true".
+#
+# The job always starts from the latest main, so a rerun sees the journal as the last
+# run left it, and the live job pushes the journal after recording its orders and before
+# sending any of them (jobs/push_journal.sh).
+
+on:
+  schedule:
+    - cron: "30 1 * * 2-6"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: check and print orders, send nothing"
+        type: boolean
+        default: true
+      acknowledge:
+        description: "Run id of a failed run a person has looked at"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+# One run at a time, and a queued run waits instead of cancelling the one in progress.
+concurrency:
+  group: trade
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash  # -e and -o pipefail: a failing step stops the job
+
+jobs:
+  trade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
+      APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+      SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+      DRY_RUN: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) || vars.PRAXIS_LIVE != 'true' }}
+      ACKNOWLEDGE: ${{ inputs.acknowledge }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install (locked)
+        run: uv sync --locked
+
+      - name: Restore the data store
+        uses: actions/cache/restore@v4
+        with:
+          path: data/praxis.sqlite
+          key: praxis-data-v1-${{ github.run_id }}
+          restore-keys: praxis-data-v1-
+
+      - name: Ingest prices
+        run: |
+          if [ -f data/praxis.sqlite ]; then start=$(date -u -d '21 days ago' +%F); else start=$(date -u -d '430 days ago' +%F); fi
+          uv run python jobs/ingest_prices.py --start "$start" > ingest-prices.log
+          tail -n 25 ingest-prices.log
+
+      - name: Ingest filings (new companies, and new 10-Ks and 10-Qs from EDGAR's daily index)
+        run: uv run python jobs/ingest_fundamentals.py --recent-days 10 | tail -n 5
+
+      - name: Save the data store
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/praxis.sqlite
+          key: praxis-data-v1-${{ github.run_id }}
+
+      - name: Run the day
+        run: |
+          args=(--persist-cmd "bash jobs/push_journal.sh")
+          if [ "$DRY_RUN" = "true" ]; then args=(--dry-run); fi
+          if [ -n "$ACKNOWLEDGE" ]; then
+            if ! [[ "$ACKNOWLEDGE" =~ ^[0-9]{8}-[0-9a-f]{8}$ ]]; then
+              echo "acknowledge must be a run id like 20261215-1a2b3c4d" >&2
+              exit 1
+            fi
+            args+=(--acknowledge "$ACKNOWLEDGE")
+          fi
+          uv run python -m praxis.live.run_day "${args[@]}"
+
+      - name: Push the journal
+        if: always() && env.DRY_RUN != 'true'
+        run: bash jobs/push_journal.sh

@@ -183,6 +183,19 @@ class Universe:
         events = [_event(r) for r in csv.DictReader(io.StringIO(changes))]
         return cls(anchor, date.fromisoformat(anchor_dates.pop()), events)
 
+    def carried_forward(self, on: date, max_days: int = 35) -> Universe:
+        """This membership assumed unchanged from the anchor date to ``on``, for live
+        runs after the data was last rebuilt. Refuses to stretch more than ``max_days``:
+        index changes since then would be missed, so the data must be rebuilt."""
+        if on <= self.anchor_date:
+            return self
+        if (on - self.anchor_date).days > max_days:
+            raise OutOfRangeError(
+                f"membership data ends {self.anchor_date}, more than {max_days} days before "
+                f"{on}: rebuild it with jobs/build_sp500_universe.py"
+            )
+        return Universe(self.anchor, on, self.events)
+
     def _check(self, on: date) -> None:
         if not UNIVERSE_START <= on <= self.anchor_date:
             raise OutOfRangeError(
