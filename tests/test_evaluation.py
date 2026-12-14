@@ -111,10 +111,13 @@ def test_dropping_the_last_trial_or_rehashing_fails_the_append_only_check(tmp_pa
 
 def test_a_held_lock_blocks_a_second_writer(tmp_path: Path) -> None:
     path = tmp_path / "trials.jsonl"
-    (tmp_path / "trials.jsonl.lock").write_text("", encoding="utf-8")
     import praxis.evaluation.trials as T
 
-    with pytest.raises(RegistryError, match="held by another writer"), T._locked(path, 0.1):
+    held = T._locked(path, 0.1)  # a first writer
+    with held, pytest.raises(RegistryError, match="held by another writer"), T._locked(path, 0.1):
+        pass
+    # A lock file left behind by a crash is not a held lock.
+    with T._locked(path, 0.1):
         pass
 
 

@@ -43,7 +43,7 @@ from pathlib import Path
 from typing import Protocol
 
 from praxis import calendar, chain
-from praxis.live.broker import Broker
+from praxis.live.broker import Broker, Position
 from praxis.live.journal import Journal, JournalError
 from praxis.live.orders import (
     Planned,
@@ -66,6 +66,7 @@ from praxis.timeutil import require_utc, utc_now
 OPG_OPENS = time(19, 0)  # New York time, the evening of the decision session
 OPG_CLOSES = time(9, 28)  # New York time, the morning of the trade session
 SEND_MARGIN = timedelta(minutes=1)  # no order is sent this close to the window's end
+LAST_SEND = time(9, 27)  # OPG_CLOSES less SEND_MARGIN
 RUN_ID = re.compile(r"\d{8}-[0-9a-f]{8}")
 
 
@@ -79,8 +80,15 @@ class Targets:
 
 class TargetSource(Protocol):
     def targets(
-        self, decision_session: date, positions: Mapping[str, Decimal], cash: Decimal
-    ) -> Targets: ...
+        self,
+        decision_session: date,
+        positions: Mapping[str, Decimal],
+        cash: Decimal,
+        first_build: bool = False,
+    ) -> Targets:
+        """``first_build``: the journal holds no targets yet, so build the book now
+        instead of waiting for the next scheduled rebalance."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -137,8 +145,14 @@ def window(decision: date, trade: date) -> tuple[datetime, datetime]:
 
 
 def in_order_window(now: datetime, decision: date, trade: date) -> bool:
+    """Between the decision session's 19:00 and the trade session's 09:27 New York, and
+    at a time of day Alpaca takes opening-auction orders (19:00 to 09:28): a Sunday
+    afternoon between a Friday and a Monday is outside."""
     opens, closes = window(decision, trade)
-    return opens <= now < closes - SEND_MARGIN
+    if not opens <= now < closes - SEND_MARGIN:
+        return False
+    t = now.astimezone(calendar.NEW_YORK).time()
+    return t >= OPG_OPENS or t < LAST_SEND
 
 
 def run(
@@ -191,7 +205,7 @@ def _start(
     if acknowledge is not None and not RUN_ID.fullmatch(acknowledge):
         raise RunError(f"{acknowledge!r} is not a run id")
 
-    retry = bool(journal.intents(trade))
+    retry = journal.batch_recorded(trade)
     failed = journal.unresolved_failure()
     if failed is not None and not dry_run:
         same_session = failed["trade_session"] == trade.isoformat()
@@ -266,21 +280,40 @@ def _run(
     account = broker.account()
     if account.status != "ACTIVE" or account.trading_blocked:
         raise RunError(f"account is {account.status}, trading blocked: {account.trading_blocked}")
+    if account.last_equity is not None and account.last_equity > 0:
+        loss = account.last_equity - account.equity
+        if loss > account.last_equity * Decimal(repr(config.max_loss_fraction)):
+            raise RunError(
+                f"the account lost ${loss:,.2f} since the last close, over the "
+                f"{config.max_loss_fraction:.0%} limit: look before trading"
+            )
 
     if retry:
         if journal.batch_cancelled(trade):
             log(f"the batch for {trade} was cancelled after a refusal: nothing to send")
             return Outcome(run_id, decision, trade, [], [], 0, True)
         log(f"retry for {trade}: sending approved intents the broker does not have")
-        if dry_run:
-            return Outcome(run_id, decision, trade, [], [], 0, True)
         positions = broker.positions()
+        held = _retry_preflight(journal, broker, trade, positions)
+        intents = [i for i in journal.intents(trade) if i["risk"]["approved"]]
+        pending = [
+            Planned(i["symbol"], i["side"], int(i["qty"]), Decimal(i["reference_price"]),
+                    int(held.get(i["symbol"], Decimal(0))), int(i["target"]))
+            for i in intents
+        ]  # fmt: skip
+        if any(p.opens_short for p in pending) and not account.shorting_enabled:
+            raise RunError("the account cannot sell short: enable shorting or cancel the batch")
         symbols = sorted({i["symbol"] for i in journal.intents(trade)})
         recheck = Recheck(
             RiskGate(config.limits(account.equity), kill_switch=kill_switch),
-            {p.symbol: p.qty for p in positions},
-            no_trade(trade, symbols),
+            held,
+            {**no_trade(trade, symbols), **short_blockers(broker, pending)},
+            account.buying_power,
         )
+        if dry_run:
+            n = send_batch(journal, broker, run_id, trade, clock, deadline, recheck, dry_run=True)
+            log(f"retry for {trade}: {n} intents would be sent")
+            return Outcome(run_id, decision, trade, [], [], 0, True)
         persist()
         sent = send_batch(journal, broker, run_id, trade, clock, deadline, recheck)
         return Outcome(run_id, decision, trade, [], [], sent, True)
@@ -300,16 +333,33 @@ def _run(
             trade_session=trade.isoformat(),
             positions={p.symbol: str(p.qty) for p in positions},
         )
-    targets = source.targets(decision, {p.symbol: p.qty for p in positions}, account.cash)
-    shares = _target_shares(journal, targets, config, decision, run_id, dry_run, clock, log)
+    # The first run with no targets in the journal builds the book at once; after that
+    # the strategy's schedule decides (monthly, with top-ups for carry_sessions).
+    first_build = journal.latest_targets() is None
+    if first_build and any(p.qty for p in positions):
+        # No targets but holdings: most likely the wrong journal, or a journal that lost
+        # events. Building a new book on top of unknown holdings is not safe.
+        holding = sorted(p.symbol for p in positions if p.qty)
+        raise RunError(
+            f"the account holds {len(holding)} positions ({', '.join(holding[:5])}) but the "
+            "journal has no targets: check that this is the account's journal"
+        )
+    targets = source.targets(
+        decision, {p.symbol: p.qty for p in positions}, account.cash, first_build=first_build
+    )
+    shares = _target_shares(
+        journal, targets, config, decision, run_id, dry_run, clock, log, first_build
+    )
     if shares is None:
         return Outcome(run_id, decision, trade, [], [], 0, False)
+    if not targets.rebalance:
+        shares = _hold_through_actions(journal, shares, positions, trade, no_trade, log)
 
     symbols = sorted(set(shares) | {p.symbol for p in positions})
     planned, skips = plan(shares, positions, targets.closes, no_trade(trade, symbols))
-    blocked = short_blockers(broker, planned)
-    if blocked and not account.shorting_enabled:
+    if any(p.opens_short for p in planned) and not account.shorting_enabled:
         raise RunError("the account cannot sell short: enable shorting or change the targets")
+    blocked = short_blockers(broker, planned)
     skips += [Skip(p.symbol, blocked[p.symbol]) for p in planned if p.symbol in blocked]
     planned = [p for p in planned if p.symbol not in blocked]
 
@@ -339,14 +389,18 @@ def _target_shares(
     dry_run: bool,
     clock: Callable[[], datetime],
     log: Callable[[str], None],
+    first_build: bool = False,
 ) -> dict[str, int] | None:
-    """New target shares on a rebalance; otherwise the last rebalance's, while they are
-    at most ``carry_sessions`` old; otherwise None (hold)."""
+    """New target shares on a rebalance (or the first build); otherwise the last
+    rebalance's, while they are at most ``carry_sessions`` old; otherwise None (hold)."""
     if targets.rebalance:
+        reason = "first_build" if first_build else "rebalance"
+        if first_build:
+            log(f"{decision}: no targets in the journal yet, so the book is built now")
         shares = target_shares(targets.weights, targets.equity, targets.closes)
         check_gross(shares, targets.closes, targets.equity, config.max_gross)
         if not dry_run:
-            journal.append("targets", clock(), run_id=run_id,
+            journal.append("targets", clock(), run_id=run_id, reason=reason,
                            decision_session=decision.isoformat(), shares=shares)  # fmt: skip
         return shares
     last = journal.latest_targets()
@@ -356,6 +410,59 @@ def _target_shares(
         return None
     log(f"{decision}: working towards the {last['decision_session']} targets")
     return {s: int(q) for s, q in last["shares"].items()}
+
+
+def _retry_preflight(
+    journal: Journal, broker: Broker, trade: date, positions: list[Position]
+) -> dict[str, Decimal]:
+    """Before a retry sends anything: the account must be as the batch left it. Nothing
+    fills before the open, so the positions must equal the batch's baseline exactly, and
+    every open order must belong to the batch. Returns the positions."""
+    baseline = journal.baseline(trade)
+    if baseline is None:
+        raise RunError(f"no position baseline for {trade}: a retry cannot check the account")
+    held = {p.symbol: p.qty for p in positions if p.qty}
+    base = {s: q for s, q in baseline.items() if q}
+    if held != base:
+        moved = sorted(s for s in set(held) | set(base) if held.get(s) != base.get(s))
+        raise RunError(f"positions changed since the batch was planned ({', '.join(moved[:5])}): "
+                       "look before retrying")  # fmt: skip
+    fractional = sorted(s for s, q in held.items() if q != q.to_integral_value())
+    if fractional:
+        raise RunError(f"fractional positions ({', '.join(fractional[:5])}): look before retrying")
+    known = {i["client_order_id"] for i in journal.intents(trade)}
+    foreign = sorted(o.client_order_id for o in broker.orders(status="open")
+                     if o.client_order_id not in known)  # fmt: skip
+    if foreign:
+        raise RunError(f"open orders outside the batch ({', '.join(foreign[:5])}): "
+                       "look before retrying")  # fmt: skip
+    return held
+
+
+def _hold_through_actions(
+    journal: Journal,
+    shares: dict[str, int],
+    positions: list[Position],
+    trade: date,
+    no_trade: Callable[[date, list[str]], Mapping[str, str]],
+    log: Callable[[str], None],
+) -> dict[str, int]:
+    """Carried targets are share counts from an earlier close. A symbol with a split or
+    other action at an open since then would be topped up in the wrong units, so it is
+    held where it is until the next rebalance."""
+    last = journal.latest_targets()
+    assert last is not None
+    first_trade = calendar.next_session(date.fromisoformat(last["decision_session"]))
+    held = {p.symbol: p.qty for p in positions}
+    out = dict(shares)
+    for session in calendar.sessions(first_trade, trade):
+        if session == trade:
+            continue  # this session's actions are checked by plan
+        for symbol, reason in no_trade(session, sorted(out)).items():
+            if symbol in out:
+                log(f"  hold {symbol}: {reason} on {session}, after its targets were set")
+                out[symbol] = int(held.get(symbol, Decimal(0)))
+    return out
 
 
 def _show(
@@ -413,6 +520,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--note", default="")
     args = ap.parse_args(argv)
+
+    if not args.dry_run and not args.accept and not args.persist_cmd:
+        print(
+            "run failed: a real run must save its journal before sending (--persist-cmd); "
+            "run it from the Trade workflow",
+            file=sys.stderr,
+        )
+        return 1
 
     if args.accept:
         try:

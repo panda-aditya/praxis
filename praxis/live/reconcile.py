@@ -24,6 +24,11 @@ from praxis.live.broker import Broker
 from praxis.live.journal import Journal
 from praxis.live.orders import RunError, order_mismatch
 
+# How an opening-auction order may end: filled, or not (in full or in part) and then
+# cancelled or expired by the broker. Anything else (rejected, replaced, ...) is a
+# difference for a person to look at.
+SETTLED = frozenset({"filled", "canceled", "expired", "done_for_day"})
+
 
 @dataclass
 class Reconciliation:
@@ -63,6 +68,8 @@ def reconcile(
             rec.unexplained.append(mismatch)
         if order.is_open:
             rec.unexplained.append(f"{cid}: still {order.status} after the open")
+        elif order.status not in SETTLED and cid not in unsent:
+            rec.unexplained.append(f"{cid}: {order.status} at the broker")
         if order.filled_qty > order.qty:
             rec.unexplained.append(f"{cid}: filled {order.filled_qty} of {order.qty}")
         limit = Decimal(intent["risk"]["limit_price"])

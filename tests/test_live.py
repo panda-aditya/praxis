@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from praxis import chain
+from praxis import calendar, chain
 from praxis.config import AlpacaKeys
 from praxis.live.broker import (
     Account,
@@ -27,7 +27,7 @@ from praxis.live.broker import (
     parse_position,
 )
 from praxis.live.journal import Journal, JournalError, client_order_id
-from praxis.live.orders import RunError, plan, target_shares
+from praxis.live.orders import Planned, RunError, check_worst_case, plan, target_shares
 from praxis.live.run_day import (
     LiveConfig,
     Outcome,
@@ -37,6 +37,7 @@ from praxis.live.run_day import (
     run,
     sessions_for,
 )
+from praxis.risk import Checked, OrderRequest
 
 MONDAY = date(2026, 12, 14)
 TUESDAY = date(2026, 12, 15)
@@ -141,13 +142,29 @@ class FakeSource:
         self.closes = {s: Decimal(p) for s, p in closes.items()}
         self.rebalance = rebalance
         self.calls = 0
+        self.first_builds: list[bool] = []
 
     def targets(
-        self, decision_session: date, positions: Mapping[str, Decimal], cash: Decimal
+        self,
+        decision_session: date,
+        positions: Mapping[str, Decimal],
+        cash: Decimal,
+        first_build: bool = False,
     ) -> Targets:
         self.calls += 1
+        self.first_builds.append(first_build)
         equity = cash + sum((q * self.closes[s] for s, q in positions.items()), Decimal(0))
-        return Targets(self.weights, self.closes, equity, self.rebalance)
+        return Targets(self.weights, self.closes, equity, self.rebalance or first_build)
+
+
+def established(journal: Journal, shares: Mapping[str, int]) -> None:
+    """A journal that already built the book: earlier targets whose batch was recorded,
+    so a run against an account with holdings is not mistaken for a first build."""
+    at = datetime(2026, 12, 12, 1, 30, tzinfo=UTC)
+    journal.append("targets", at, run_id="20261211-00000000", reason="rebalance",
+                   decision_session="2026-12-10", shares=dict(shares))  # fmt: skip
+    journal.append("intents_recorded", at, run_id="20261211-00000000",
+                   trade_session="2026-12-11", count=0, approved=0)  # fmt: skip
 
 
 def ticking(start: datetime) -> Callable[[], datetime]:
@@ -355,6 +372,7 @@ def test_the_worst_case_book_after_the_open_is_checked(journal: Journal) -> None
     closes = {**CLOSES, "EEE": "10.00"}
     broker = FakeBroker(positions={"EEE": 9_000})  # $90,000 long
     broker.acct = replace(broker.acct, cash=Decimal(10_000))
+    established(journal, {"EEE": 9_000})
     loose = LiveConfig(max_order_fraction=1.0, max_position_fraction=1.0, max_order_shares=10**6)
     source = FakeSource({"AAA": 0.45, "CCC": 0.45}, closes)
     with pytest.raises(RunError, match="worst-case gross"):
@@ -398,6 +416,58 @@ def test_between_rebalances_the_last_targets_are_completed(journal: Journal) -> 
     broker.auction()
     out = go(broker, journal, hold, at=TUESDAY_EVENING + timedelta(days=7))
     assert out.planned == []
+
+
+def test_the_first_run_builds_the_book_between_rebalances(journal: Journal) -> None:
+    broker = FakeBroker()
+    off_schedule = FakeSource(WEIGHTS, CLOSES, rebalance=False)
+    out = go(broker, journal, off_schedule)
+    assert off_schedule.first_builds == [True]
+    assert out.planned  # built now, not at the next month end
+    built = journal.latest_targets()
+    assert built is not None
+    assert built["reason"] == "first_build"
+    assert built["decision_session"] == MONDAY.isoformat()
+
+    # Later runs follow the schedule: off it, they work towards the built targets.
+    broker.auction({client_order_id(TUESDAY, "AAA", "buy"): (12, "100.00")})
+    out = go(broker, journal, off_schedule, at=TUESDAY_EVENING)
+    assert off_schedule.first_builds == [True, False]
+    assert ("AAA", 8) in [(p.symbol, p.qty) for p in out.planned]
+
+
+def test_no_first_build_on_an_account_with_holdings(journal: Journal) -> None:
+    broker = FakeBroker()
+    broker.pos["AAA"] = Decimal(5)  # holdings this journal knows nothing about
+    with pytest.raises(RunError, match="has no targets"):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES, rebalance=False))
+    assert broker.book == {}
+
+
+def test_targets_of_a_run_that_failed_before_its_batch_do_not_count(journal: Journal) -> None:
+    def broken(trade: date, symbols: list[str]) -> Mapping[str, str]:
+        raise RuntimeError("split check unavailable")
+
+    with pytest.raises(RuntimeError, match="split check"):
+        go(FakeBroker(), journal, FakeSource(WEIGHTS, CLOSES, rebalance=False), no_trade=broken)
+    assert [e.kind for e in journal.events() if e.kind == "targets"] == ["targets"]
+    assert journal.latest_targets() is None  # so the next run still builds the book
+
+
+def test_an_empty_batch_makes_the_next_run_a_retry(journal: Journal) -> None:
+    broker = FakeBroker()
+    go(broker, journal, FakeSource({}, CLOSES))  # nothing to trade: an empty batch
+    assert journal.batch_recorded(TUESDAY)
+    out = go(broker, journal, FakeSource({}, CLOSES), at=MONDAY_EVENING + timedelta(minutes=5))
+    assert out.retry
+    markers = [e for e in journal.events() if e.kind == "intents_recorded"]
+    assert len(markers) == 1
+
+
+def test_a_dry_run_previews_the_first_build_without_recording_it(journal: Journal) -> None:
+    out = go(FakeBroker(), journal, FakeSource(WEIGHTS, CLOSES, rebalance=False), dry_run=True)
+    assert out.planned
+    assert journal.latest_targets() is None
 
 
 def test_a_second_runner_is_refused(journal: Journal) -> None:
@@ -591,6 +661,7 @@ def test_an_unexplained_position_stops_the_run(journal: Journal) -> None:
 
 def test_a_position_in_a_symbol_never_traded_is_unexplained(journal: Journal) -> None:
     broker = FakeBroker(positions={"EEE": 10})
+    established(journal, {"EEE": 10})
     closes = {**CLOSES, "EEE": "10.00"}
     go(broker, journal, FakeSource(WEIGHTS | {"EEE": 0.001}, closes))
     broker.auction()
@@ -662,3 +733,166 @@ def test_config_turns_fractions_into_dollar_limits() -> None:
     limits = LiveConfig().limits(Decimal("100000"))
     assert limits.max_order_notional == Decimal("4000.00")
     assert limits.max_position_value == Decimal("3000.00")
+
+
+# --- review 6 (the live order path before the first paper session) ----------------------
+
+
+def crashed_batch(journal: Journal) -> FakeBroker:
+    """AAA sent, BBB accepted but its reply lost, CCC and DDD not sent."""
+    broker = FakeBroker()
+    broker.crash_after_accept.add(client_order_id(TUESDAY, "BBB", "sell"))
+    with pytest.raises(RunError, match="connection reset"):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES))
+    return broker
+
+
+RETRY_AT = MONDAY_EVENING + timedelta(minutes=10)
+
+
+def test_the_order_window_excludes_weekend_daytime() -> None:
+    friday, monday = date(2026, 12, 11), MONDAY
+    ny = calendar.NEW_YORK
+    assert in_order_window(datetime(2026, 12, 11, 20, 0, tzinfo=ny), friday, monday)
+    assert not in_order_window(datetime(2026, 12, 13, 13, 0, tzinfo=ny), friday, monday)
+    assert in_order_window(datetime(2026, 12, 13, 19, 30, tzinfo=ny), friday, monday)
+    assert in_order_window(datetime(2026, 12, 14, 9, 26, tzinfo=ny), friday, monday)
+    assert not in_order_window(datetime(2026, 12, 14, 9, 27, tzinfo=ny), friday, monday)
+
+
+def test_a_retry_stops_when_positions_changed(journal: Journal) -> None:
+    broker = crashed_batch(journal)
+    broker.pos["ZZZ"] = Decimal(5)  # a fill nobody planned
+    with pytest.raises(RunError, match="positions changed"):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=RETRY_AT)
+    assert broker.submits == 2
+
+
+def test_a_retry_stops_on_an_open_order_outside_the_batch(journal: Journal) -> None:
+    broker = crashed_batch(journal)
+    aaa = broker.book[client_order_id(TUESDAY, "AAA", "buy")]
+    broker.book["manual-1"] = replace(aaa, id="m1", client_order_id="manual-1", symbol="EEE")
+    with pytest.raises(RunError, match="outside the batch"):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=RETRY_AT)
+    assert broker.submits == 2
+
+
+def test_a_retry_stops_when_an_order_of_the_batch_already_ended(journal: Journal) -> None:
+    # A run that died while cancelling left no record of it, but the broker shows it.
+    broker = crashed_batch(journal)
+    aaa = client_order_id(TUESDAY, "AAA", "buy")
+    broker.book[aaa] = replace(broker.book[aaa], status="canceled")
+    with pytest.raises(RunError, match="already ended at the broker"):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=RETRY_AT)
+    assert broker.submits == 2
+
+
+def test_a_cancellation_is_journalled_before_the_first_cancel(journal: Journal) -> None:
+    broker = FakeBroker()
+    broker.refuse.add(client_order_id(TUESDAY, "CCC", "buy"))
+    seen: list[bool] = []
+    real_cancel = broker.cancel
+
+    def cancel(order_id: str) -> None:
+        seen.append(journal.batch_cancelled(TUESDAY))
+        real_cancel(order_id)
+
+    broker.cancel = cancel  # type: ignore[method-assign]
+    with pytest.raises(RunError, match="cancelled"):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES))
+    assert seen == [True, True]
+
+
+def test_a_retry_checks_the_buying_power_left(journal: Journal) -> None:
+    broker = crashed_batch(journal)
+    broker.acct = replace(broker.acct, buying_power=Decimal(100))
+    with pytest.raises(RunError, match="buying power"):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=RETRY_AT)
+    assert broker.submits == 2
+
+
+def test_a_dry_retry_runs_the_same_checks_and_sends_nothing(journal: Journal) -> None:
+    broker = crashed_batch(journal)
+    before = len(journal.events())
+    out = go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=RETRY_AT, dry_run=True)
+    assert (out.retry, out.sent, broker.submits) == (True, 0, 2)
+    assert len(journal.events()) == before
+    broker.pos["ZZZ"] = Decimal(5)
+    with pytest.raises(RunError, match="positions changed"):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=RETRY_AT, dry_run=True)
+
+
+def test_opening_shorts_need_an_account_that_can_short(journal: Journal) -> None:
+    broker = FakeBroker()  # every stock lendable
+    broker.acct = replace(broker.acct, shorting_enabled=False)
+    with pytest.raises(RunError, match="cannot sell short"):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES))
+    assert broker.submits == 0
+
+
+def test_a_loss_over_the_limit_since_the_last_close_stops_trading(journal: Journal) -> None:
+    broker = FakeBroker()
+    broker.acct = replace(broker.acct, equity=Decimal(94_000), last_equity=Decimal(100_000))
+    with pytest.raises(RunError, match="lost"):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES))
+    assert broker.submits == 0
+    failed = journal.unresolved_failure()
+    assert failed is not None
+    broker.acct = replace(broker.acct, equity=Decimal(96_000))
+    out = go(
+        broker, journal, FakeSource(WEIGHTS, CLOSES), at=RETRY_AT, acknowledge=failed["run_id"]
+    )
+    assert out.planned
+
+
+def test_an_order_the_broker_rejected_is_unexplained(journal: Journal) -> None:
+    broker = FakeBroker()
+    go(broker, journal, FakeSource(WEIGHTS, CLOSES))
+    ccc = client_order_id(TUESDAY, "CCC", "buy")
+    broker.book[ccc] = replace(broker.book[ccc], status="rejected")
+    broker.auction()
+    with pytest.raises(RunError, match="rejected at the broker"):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=TUESDAY_EVENING)
+
+
+def test_carried_targets_hold_a_symbol_after_a_split(journal: Journal) -> None:
+    broker = FakeBroker()
+    split: dict[date, dict[str, str]] = {}
+    no_trade = lambda d, symbols: {s: r for s, r in split.get(d, {}).items() if s in symbols}  # noqa: E731
+    go(broker, journal, FakeSource(WEIGHTS, CLOSES), no_trade=no_trade)
+    broker.auction({client_order_id(TUESDAY, "AAA", "buy"): (12, "100.00")})
+    broker.pos["AAA"] = Decimal(24)  # the broker applied a 2-for-1 split to the 12 held
+    split[TUESDAY] = {"AAA": "2-for-1 split"}
+    hold = FakeSource({"ZZZ": 0.5}, CLOSES, rebalance=False)
+    with pytest.raises(RunError, match="AAA: position 24, expected 12"):
+        go(broker, journal, hold, at=TUESDAY_EVENING, no_trade=no_trade)
+    accept(journal, TUESDAY, "AAA split 2-for-1 at Tuesday's open")
+    out = go(broker, journal, hold, at=TUESDAY_EVENING + timedelta(minutes=5), no_trade=no_trade,
+             acknowledge=journal.unresolved_failure()["run_id"])  # type: ignore[index]  # fmt: skip
+    assert "AAA" not in {p.symbol for p in out.planned}  # not topped up to 20 pre-split shares
+
+
+def test_a_stale_lock_file_does_not_block_a_run(journal: Journal) -> None:
+    journal.path.parent.mkdir(parents=True, exist_ok=True)
+    for name in ("live.jsonl.lock", "live.jsonl.run.lock"):
+        (journal.path.parent / name).write_text("left by a crash")
+    assert go(FakeBroker(), journal, FakeSource(WEIGHTS, CLOSES)).sent == 4
+
+
+def test_a_real_run_without_a_shared_journal_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from praxis.live.run_day import main
+
+    assert main(["--journal", str(tmp_path / "live.jsonl")]) == 1
+    assert "--persist-cmd" in capsys.readouterr().err
+
+
+def test_the_worst_case_values_orders_at_their_limits() -> None:
+    planned = [Planned("AAA", "buy", 100, Decimal("100.00"), 0, 100)]
+    request = OrderRequest("AAA", "buy", 100, Decimal("100.00"))
+    checked = [Checked(request, True, None, Decimal("105.00"), Decimal("10500.00"))]
+    closes = {"AAA": Decimal("100.00")}
+    with pytest.raises(RunError, match="worst-case gross"):
+        check_worst_case([], planned, checked, closes, Decimal(10_400), 1.0, Decimal(10**6))
+    check_worst_case([], planned, checked, closes, Decimal(10_500), 1.0, Decimal(10**6))

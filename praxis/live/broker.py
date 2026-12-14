@@ -51,6 +51,7 @@ class Account:
     trading_blocked: bool
     shorting_enabled: bool
     buying_power: Decimal = Decimal(0)
+    last_equity: Decimal | None = None  # equity at the previous session's close
 
 
 @dataclass(frozen=True)
@@ -224,6 +225,7 @@ class AlpacaPaperBroker:
             trading_blocked=bool(r.get("trading_blocked")) or bool(r.get("account_blocked")),
             shorting_enabled=bool(r.get("shorting_enabled")),
             buying_power=Decimal(r.get("buying_power") or 0),
+            last_equity=Decimal(r["last_equity"]) if r.get("last_equity") else None,
         )
 
     def positions(self) -> list[Position]:

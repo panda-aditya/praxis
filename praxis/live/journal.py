@@ -47,6 +47,7 @@ KINDS = frozenset(
         "targets",
         "intent",
         "intents_recorded",
+        "cancelling",
         "cancelled",
         "discrepancies_accepted",
         "submitted",
@@ -138,7 +139,10 @@ class Journal:
 
     def batch_cancelled(self, trade_session: date) -> bool:
         day = trade_session.isoformat()
-        return any(e.kind == "cancelled" and e["trade_session"] == day for e in self.events())
+        return any(
+            e.kind in ("cancelling", "cancelled") and e["trade_session"] == day
+            for e in self.events()
+        )
 
     def baseline(self, trade_session: date) -> dict[str, Decimal] | None:
         """Broker positions recorded before the first run for ``trade_session`` planned."""
@@ -149,8 +153,21 @@ class Journal:
         return None
 
     def latest_targets(self) -> Event | None:
-        found = [e for e in self.events() if e.kind == "targets"]
+        """The latest targets whose run went on to record its intent batch. Targets from
+        a run that failed before that never reached the broker, so they neither count as
+        the book's first build nor are worked towards."""
+        events = self.events()
+        completed = {e["run_id"] for e in events if e.kind == "intents_recorded"}
+        found = [e for e in events if e.kind == "targets" and e["run_id"] in completed]
         return found[-1] if found else None
+
+    def batch_recorded(self, trade_session: date) -> bool:
+        """Whether a run completed an intent batch for ``trade_session``, even an empty
+        one. A later run for the same session is then a retry, never a second batch."""
+        day = trade_session.isoformat()
+        return any(
+            e.kind == "intents_recorded" and e["trade_session"] == day for e in self.events()
+        )
 
     def unresolved_failure(self) -> Event | None:
         """The latest run that started but never finished, unless a person has

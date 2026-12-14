@@ -50,7 +50,11 @@ class StoreTargets:
         self.min_coverage = min_coverage
 
     def targets(
-        self, decision_session: date, positions: Mapping[str, Decimal], cash: Decimal
+        self,
+        decision_session: date,
+        positions: Mapping[str, Decimal],
+        cash: Decimal,
+        first_build: bool = False,
     ) -> Targets:
         d = decision_session
         if not self.db.exists():
@@ -77,7 +81,7 @@ class StoreTargets:
         if missing:
             raise RunError(f"held symbols with no close for {d}: {missing}")
         equity = cash + sum((q * closes[s] for s, q in held.items()), Decimal(0))
-        if not is_rebalance(d, calendar.next_session(d), self.schedule):
+        if not first_build and not is_rebalance(d, calendar.next_session(d), self.schedule):
             return Targets({}, closes, equity, rebalance=False)
         book = Book(
             cash=float(cash),
@@ -85,6 +89,10 @@ class StoreTargets:
             prices={s: float(closes[s]) for s in held},
         )
         weights = dict(self.strategy.target_weights(pit, book))
+        if not weights:
+            # The strategy gives no weights when it lacks data. Trading that would sell
+            # the whole book (or record an empty one), so it is a failure instead.
+            raise RunError(f"the strategy gave no targets for {d}: nothing is traded")
         return Targets(weights, closes, equity, rebalance=True)
 
 

@@ -164,26 +164,29 @@ def check_worst_case(
 ) -> None:
     """Each order fills or misses its limit on its own, so the book after the open can be
     any mix. The worst gross is each symbol at whichever is larger, its position now or
-    after its order; it must stay under ``max_gross``. The approved orders' exposure (a
-    buy at its limit, a short sale at the top of its band) must fit the buying power."""
+    after its order, valued at the worst price its order allows (a buy's limit, the top
+    of a sale's band) when that is above the close; it must stay under ``max_gross``.
+    The approved orders' exposure must fit the buying power."""
     held = {p.symbol: p.qty for p in positions}
     after = {s: (q, q) for s, q in held.items()}
+    worst_price: dict[str, Decimal] = {}
     need = Decimal(0)
     for p, c in zip(planned, checked, strict=True):
         if not c.approved:
             continue
+        assert c.max_notional is not None
         now = held.get(p.symbol, Decimal(0))
         signed = p.qty if p.side == "buy" else -p.qty
         after[p.symbol] = (now, now + signed)
+        worst_price[p.symbol] = c.max_notional / p.qty
         if p.side == "buy" or p.opens_short:
-            assert c.max_notional is not None
             need += c.max_notional
     worst = Decimal(0)
     for symbol, (before, later) in after.items():
         price = closes.get(symbol)
         if price is None:
             raise RunError(f"{symbol}: held with no close to value it")
-        worst += max(abs(before), abs(later)) * price
+        worst += max(abs(before), abs(later)) * max(price, worst_price.get(symbol, price))
     if worst > equity * Decimal(repr(max_gross)):
         raise RunError(
             f"worst-case gross after the open ${worst:,.2f} is over {max_gross:.0%} of "
@@ -257,6 +260,7 @@ class Recheck:
     gate: RiskGate
     positions: Mapping[str, Decimal]
     no_trade: Mapping[str, str]
+    buying_power: Decimal | None = None
 
 
 def send_batch(
@@ -267,9 +271,11 @@ def send_batch(
     now: Callable[[], datetime],
     deadline: datetime,
     recheck: Recheck | None = None,
+    dry_run: bool = False,
 ) -> int:
     """Send every approved intent of the session's batch that the broker does not have.
-    Returns how many were sent now. Raises :class:`RunError` at the first failure."""
+    Returns how many were sent now (with ``dry_run``, how many would be, writing and
+    sending nothing). Raises :class:`RunError` at the first failure."""
     day = trade_session.isoformat()
     intents = [i for i in journal.intents(trade_session) if i["risk"]["approved"]]
     recorded = {e["client_order_id"] for e in journal.events() if e.kind == "submitted"}
@@ -283,22 +289,42 @@ def send_batch(
             if mismatch:
                 raise RunError(mismatch)
             existing[intent["client_order_id"]] = order
+    # Before the open nothing should have ended: a cancelled, refused or expired order
+    # means the batch was stopped (perhaps by a run that died before journalling it).
+    ended = sorted(f"{c} is {o.status}" for c, o in existing.items()
+                   if not o.is_open and o.status != "filled")  # fmt: skip
+    if ended:
+        raise RunError(f"orders of this batch already ended at the broker ({'; '.join(ended)}): "
+                       "look before trading")  # fmt: skip
 
     to_send: list[Event] = []
     for intent in intents:
         cid = intent["client_order_id"]
         if cid in existing:
-            if cid not in recorded:
+            if cid not in recorded and not dry_run:
                 _submitted(journal, now, run_id, existing[cid])
             continue
         if recheck is not None:
             reason = _recheck(recheck, intent, existing, now())
             if reason is not None:
-                journal.append("skipped", now(), run_id=run_id, trade_session=day,
-                               symbol=intent["symbol"], client_order_id=cid,
-                               reason=f"on retry: {reason}")  # fmt: skip
+                if not dry_run:
+                    journal.append("skipped", now(), run_id=run_id, trade_session=day,
+                                   symbol=intent["symbol"], client_order_id=cid,
+                                   reason=f"on retry: {reason}")  # fmt: skip
                 continue
         to_send.append(intent)
+
+    if recheck is not None and recheck.buying_power is not None:
+        need = sum(
+            (Decimal(i["risk"]["max_notional"]) for i in to_send
+             if i["side"] == "buy" or recheck.positions.get(i["symbol"], Decimal(0)) < i["qty"]),
+            Decimal(0),
+        )  # fmt: skip
+        if need > recheck.buying_power:
+            raise RunError(f"the rest of the batch needs ${need:,.2f} of buying power, the "
+                           f"account has ${recheck.buying_power:,.2f}")  # fmt: skip
+    if dry_run:
+        return len(to_send)
 
     sent = 0
     accepted: list[BrokerOrder] = list(existing.values())
@@ -380,6 +406,10 @@ def _cancel(
     now: Callable[[], datetime],
     refused: str,
 ) -> None:
+    # Recorded before the first cancel, so a run that dies part way still leaves the
+    # batch marked as cancelled and a retry sends nothing.
+    journal.append("cancelling", now(), run_id=run_id, trade_session=trade_session.isoformat(),
+                   refused=refused)  # fmt: skip
     cancelled: list[str] = []
     errors: list[str] = []
     for o in accepted:

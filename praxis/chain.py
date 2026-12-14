@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
 import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -42,24 +43,49 @@ def extends(old: str, new: str) -> bool:
 def locked(
     path: Path, timeout: float = 30.0, error: type[Exception] = ChainError
 ) -> Iterator[None]:
-    """An exclusive lock file next to ``path``, so two writers cannot both append the
-    same sequence number."""
+    """An exclusive lock on a file next to ``path``, so two writers cannot both append
+    the same sequence number. The operating system holds the lock and drops it when the
+    process ends, so a crash cannot leave it stuck; the file itself stays."""
     lock = path.with_name(path.name + ".lock")
     lock.parent.mkdir(parents=True, exist_ok=True)
-    deadline = time.monotonic() + timeout
-    while True:
-        try:
-            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            break
-        except FileExistsError:
-            if time.monotonic() > deadline:
-                raise error(f"{lock} is held by another writer") from None
-            time.sleep(0.05)
+    fd = os.open(lock, os.O_CREAT | os.O_RDWR)
     try:
-        yield
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                _lock(fd)
+                break
+            except OSError:
+                if time.monotonic() > deadline:
+                    raise error(f"{lock} is held by another writer") from None
+                time.sleep(0.05)
+        try:
+            yield
+        finally:
+            _unlock(fd)
     finally:
         os.close(fd)
-        lock.unlink(missing_ok=True)
+
+
+if sys.platform == "win32":
+    import msvcrt
+
+    def _lock(fd: int) -> None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+
+    def _unlock(fd: int) -> None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    def _lock(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def _unlock(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
 
 
 def read(path: Path, error: type[Exception] = ChainError) -> list[dict[str, Any]]:

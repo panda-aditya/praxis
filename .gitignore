@@ -43,3 +43,6 @@ site/out/
 .idea/
 .DS_Store
 Thumbs.db
+# Lock files the live job and the registry hold while writing.
+journal/*.lock
+registry/*.lock
