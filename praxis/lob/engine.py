@@ -106,7 +106,7 @@ class StrategyOrder:
 
 def _lines(handle: TextIO) -> Iterator[str]:
     for raw in handle:
-        yield raw.rstrip("\n")
+        yield raw.rstrip("\r\n")
 
 
 class LobsterReplay:
