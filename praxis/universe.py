@@ -390,5 +390,13 @@ class CikMap:
                 return s.cik
         return None
 
-    def ciks(self) -> set[str]:
-        return {s.cik for spans in self._by_ticker.values() for s in spans if s.cik}
+    def ciks(self, start: date | None = None, end: date | None = None) -> set[str]:
+        """Every registrant, or those mapped to a member at some point in [start, end]."""
+        return {
+            s.cik
+            for spans in self._by_ticker.values()
+            for s in spans
+            if s.cik
+            and (start is None or s.end is None or s.end > start)
+            and (end is None or s.start <= end)
+        }

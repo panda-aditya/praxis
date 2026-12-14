@@ -69,7 +69,8 @@ def main() -> None:
             )
             print(
                 f"daily index, last {args.recent_days} business days: {stats['reports']} "
-                f"periodic reports from followed companies, {stats['companies']} re-ingested",
+                f"periodic reports from followed companies, {stats['companies']} re-ingested, "
+                f"{stats['unposted_days']} days not posted by EDGAR yet (read on a later run)",
                 flush=True,
             )
 

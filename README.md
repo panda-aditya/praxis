@@ -10,6 +10,9 @@ A systematic trading research platform, in development. The point-in-time data l
 - **Evaluation.** Walk-forward and purged k-fold splits with an embargo, the deflated Sharpe ratio, the probability of backtest overfitting, and an append-only, hash-chained registry of every configuration tried.
 - **Portfolio construction.** A Ledoit-Wolf shrinkage risk model and a dollar-, beta- and sector-neutral optimiser with position and leverage caps and a turnover cost, plus factor and sector attribution.
 - **Pre-trade risk.** [Fulcrum](https://github.com/panda-aditya/fulcrum)'s C++ risk engine, built into Praxis through pybind11. Every order is checked as a limit order at the protection price that is then sent to the broker, and dollars and shares become Fulcrum's integer ticks in one audited module (`praxis/risk.py`).
+- **Filing text.** The MD&A and Risk Factors of every member's 10-K and 10-Q, scored sentence by sentence with FinBERT on CPU. Features (MD&A tone, its change since the company's previous filing of the same form, and how much Risk Factors changed) are usable only from the first close after EDGAR accepted the filing.
+- **Order-book replay.** Fulcrum's order book, matching engine and LOBSTER replay, driven one message at a time from Python. A strategy's own orders hold a virtual place in the queue under a written rule (cancels ahead move them up, executions fill the queue ahead first), so they never change the historical book: the replay gives Fulcrum's own hash with or without them.
+- **Crypto order-book recorder.** Records Kraken's order-by-order book and trades for BTC/USD and ETH/USD to hourly files, checking Kraken's checksum after every message and marking every gap (`praxis/crypto/`, run as a service from `deploy/recorder/`).
 - **Live paper trading (not yet switched on).** A daily job (`praxis/live/`, `.github/workflows/trade.yml`) that sizes the portfolio at the close, sends limit-on-open orders to an Alpaca **paper** account and checks the next day's fills against them. Every order is recorded in an append-only, hash-chained journal and pushed before it is sent, with deterministic order ids so a retry never sends an order twice. A failure, or a position the journal cannot explain, stops trading until a person looks.
 
 ## What it will do
@@ -25,6 +28,7 @@ No real money is traded, and nothing here is a claim of alpha. Results will be r
 - **Fundamentals**: company filings and XBRL facts from [SEC EDGAR](https://www.sec.gov/edgar), mapped to index members by `jobs/build_sp500_ciks.py` (`praxis/data/sp500_cik.csv`). The parsing rules are adapted from [Lumina](https://github.com/panda-aditya/lumina-engine) (MIT).
 - **Sectors**: the Fama-French 12-industry SIC definitions from [Kenneth French's data library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html).
 - **Prices and corporate actions**: [Alpaca](https://alpaca.markets/) market data, from January 2016.
+- **Sentence tone**: [FinBERT](https://huggingface.co/ProsusAI/finbert) by Prosus AI (Araci, 2019), CC BY-NC-SA 4.0, downloaded at run time and not redistributed. Install it with `uv sync --group text`.
 - **Trading calendar**: NYSE sessions, holidays and early closes from [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars).
 
 ## Development

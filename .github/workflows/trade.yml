@@ -76,7 +76,7 @@ jobs:
           tail -n 25 ingest-prices.log
 
       - name: Ingest filings (new companies, and new 10-Ks and 10-Qs from EDGAR's daily index)
-        run: uv run python jobs/ingest_fundamentals.py --recent-days 10 | tail -n 5
+        run: uv run python jobs/ingest_fundamentals.py --recent-days 20 | tail -n 5
 
       - name: Save the data store
         if: always()

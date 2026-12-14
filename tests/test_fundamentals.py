@@ -383,10 +383,14 @@ def test_refresh_re_ingests_only_companies_with_unstored_reports() -> None:
             self.indexes = indexes
 
         def __call__(self, url: str) -> bytes:
+            if url.endswith("/QTR4/index.json"):
+                self.urls.append(url)
+                names = [{"name": u.rsplit("/", 1)[-1]} for u in self.indexes]
+                return json.dumps({"directory": {"item": names}}).encode()
             if "/daily-index/" in url:
                 self.urls.append(url)
                 if url not in self.indexes:
-                    raise SecError(f"HTTP 404 for {url}")  # a holiday
+                    raise SecError(f"HTTP 403 for {url}")  # what EDGAR sends
                 return self.indexes[url]
             return super().__call__(url)
 
@@ -395,7 +399,9 @@ def test_refresh_re_ingests_only_companies_with_unstored_reports() -> None:
         index_url(monday): master_index([(APPLE, "10-Q", stored), (MICROSOFT, "8-K", "m-1")]),
     })  # fmt: skip
     stats = refresh(SecData(unchanged), store, {APPLE}, tuesday, 2, SINCE)
-    assert stats == {"reports": 1, "companies": 0}
+    # Tuesday's index is not posted yet: skipped, not fetched, and counted.
+    assert stats == {"reports": 1, "companies": 0, "unposted_days": 1}
+    assert not [u for u in unchanged.urls if u.endswith(f"{tuesday:%Y%m%d}.idx")]
     assert all("/daily-index/" in u for u in unchanged.urls)  # nothing else was fetched
 
     new = IndexFetch({
@@ -404,5 +410,16 @@ def test_refresh_re_ingests_only_companies_with_unstored_reports() -> None:
         ),
     })  # fmt: skip
     stats = refresh(SecData(new), store, {APPLE}, tuesday, 2, SINCE)
-    assert stats == {"reports": 1, "companies": 1}  # Microsoft is not followed
+    assert stats == {"reports": 1, "companies": 1, "unposted_days": 1}  # Microsoft: not ours
+
+    class ListedButRefused(IndexFetch):
+        def __call__(self, url: str) -> bytes:
+            if url.endswith(f"{monday:%Y%m%d}.idx"):
+                raise SecError(f"HTTP 403 for {url}")
+            return super().__call__(url)
+
+    with pytest.raises(SecError, match="HTTP 403"):  # listed, so a refusal is an error
+        refresh(
+            SecData(ListedButRefused({index_url(monday): b""})), store, {APPLE}, tuesday, 2, SINCE
+        )
     assert any(u.endswith(f"/companyfacts/CIK{APPLE}.json") for u in new.urls)

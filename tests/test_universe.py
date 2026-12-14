@@ -264,6 +264,8 @@ def test_cik_map_is_by_ticker_and_date() -> None:
     assert m.cik("GOOGL", date(2015, 10, 4)) == "3"
     assert m.cik("GOOGL", date(2015, 10, 5)) == "4"
     assert m.ciks() == {"1", "2", "3", "4"}
+    assert m.ciks(date(2016, 1, 1), date(2025, 12, 31)) == {"2", "4"}
+    assert m.ciks(date(2011, 4, 1), date(2015, 10, 4)) == {"3"}  # span ends are exclusive
 
 
 def test_every_member_maps_to_one_sec_registrant() -> None:
