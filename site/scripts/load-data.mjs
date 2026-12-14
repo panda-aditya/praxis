@@ -3,7 +3,9 @@
 // jobs/export_live.py after each trading run), the backtest (reports/portfolio.json,
 // written by jobs/portfolio_backtest.py) and the trial registry (registry/trials.jsonl).
 // Nothing is computed here that those files do not already hold, except picking the
-// latest row of each registered configuration and thinning the daily backtest curve.
+// latest row of each registered configuration, thinning the daily backtest curve, and
+// reading each month's return off that curve. The factors' decay by horizon is read from
+// the factor report (reports/factors.md, written by jobs/factor_report.py).
 //   node scripts/load-data.mjs
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -26,6 +28,7 @@ const read = (rel) => {
 
 const live = JSON.parse(read("reports/live.json"));
 const backtest = JSON.parse(read("reports/portfolio.json"));
+const factorReport = read("reports/factors.md");
 const rows = read("registry/trials.jsonl")
   .split("\n")
   .filter((l) => l.trim())
@@ -76,6 +79,49 @@ const byYear = [...years.values()].map((a) => ({
   costs: a.costs,
 }));
 
+// Each month's return: the last close of the month over the last close of the month before
+// (the starting capital for the first month).
+const monthly = [];
+{
+  let prev = backtest.trial_config?.capital ?? days[0]?.equity;
+  let month = null,
+    last = null;
+  for (const d of days) {
+    const m = d.session.slice(0, 7);
+    if (month !== null && m !== month) {
+      monthly.push({ month, ret: last / prev - 1 });
+      prev = last;
+    }
+    month = m;
+    last = d.equity;
+  }
+  if (month !== null) monthly.push({ month, ret: last / prev - 1 });
+}
+
+// The factor report's decay table: mean rank IC at each horizon in months.
+const decay = { horizons: [], factors: [] };
+{
+  const lines = factorReport.split("\n");
+  const at = lines.findIndex((l) => l.startsWith("## Decay"));
+  if (at >= 0) {
+    // the table is the run of "|" lines straight after the heading
+    let i = at + 1;
+    while (i < lines.length && !lines[i].startsWith("|")) i++;
+    const rowsIn = [];
+    while (i < lines.length && lines[i].startsWith("|")) rowsIn.push(lines[i++]);
+    const cells = (l) => l.split("|").slice(1, -1).map((c) => c.trim());
+    decay.horizons = cells(rowsIn[0]).slice(1).map((h) => parseInt(h, 10));
+    for (const l of rowsIn.slice(2)) {
+      const [factor, ...ics] = cells(l);
+      decay.factors.push({ factor, ic: ics.map(Number) });
+    }
+  }
+  if (!decay.factors.length) {
+    console.error("load-data: reports/factors.md has no decay table");
+    process.exit(1);
+  }
+}
+
 const data = {
   live,
   backtest: {
@@ -87,6 +133,7 @@ const data = {
     capital: backtest.trial_config?.capital ?? null,
     curve,
     byYear,
+    monthly,
   },
   trials: {
     rows: rows.length,
@@ -95,6 +142,7 @@ const data = {
     portfolios,
   },
   factors,
+  decay,
 };
 
 mkdirSync(path.join(site, "data"), { recursive: true });

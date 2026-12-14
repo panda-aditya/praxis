@@ -440,3 +440,93 @@ html {
   line-height: 1.65;
   max-width: 68ch;
 }
+
+/* ---------- 3D pin charts (components/PinChart.tsx, lib/pins/engine.ts), as in the Fulcrum report ---------- */
+.pin-canvas {
+  touch-action: pan-y;
+  cursor: grab;
+  /* the field fades into the page at its edges, as adityapanda.dev's does */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent),
+    linear-gradient(180deg, transparent, #000 14%, #000 92%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent),
+    linear-gradient(180deg, transparent, #000 14%, #000 92%, transparent);
+  mask-composite: intersect;
+}
+.pin-canvas:active {
+  cursor: grabbing;
+}
+.pin-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pin-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  translate: -3px -50%;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--color-ink);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.pin-label.on {
+  opacity: 1;
+}
+.pin-label i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px rgba(11, 12, 11, 0.7);
+}
+.pin-label span {
+  padding: 1px 5px;
+  background: rgba(11, 12, 11, 0.62);
+}
+.pin-label.minor {
+  color: var(--color-muted);
+  translate: -50% -50%;
+}
+.pin-label.minor i {
+  display: none;
+}
+.pin-label.accent {
+  color: var(--color-accent);
+}
+.pin-hud {
+  margin-top: 12px;
+  display: grid;
+  gap: 3px;
+  max-width: 100%;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.pin-hud b {
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.pin-hud span {
+  min-height: 1.3em;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.cap {
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}

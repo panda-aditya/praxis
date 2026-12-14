@@ -68,6 +68,8 @@ export type SiteData = {
     capital: number | null;
     curve: { session: string; equity: number }[];
     byYear: { year: string; turnover: number; costs: number }[];
+    /** each month's return, "2017-01" first */
+    monthly: { month: string; ret: number }[];
   };
   trials: {
     rows: number;
@@ -76,6 +78,8 @@ export type SiteData = {
     portfolios: { name: string; weighting: string; recordedAt: string; sharpe: number | null }[];
   };
   factors: { factor: string; periods: number; meanRankIc: number; t: number; spread: number }[];
+  /** mean rank IC of each factor at each horizon, in months */
+  decay: { horizons: number[]; factors: { factor: string; ic: number[] }[] };
 };
 
 export const data = raw as unknown as SiteData;

@@ -1,11 +1,20 @@
 import { data } from "@/lib/data";
 import Chart from "@/components/Chart";
+import { FactorField, LiveField, MonthField } from "@/components/Fields";
+import { years } from "@/lib/pins/shapes";
 import { Footer, SectionHead, SiteHeader, Stat, BLOB } from "@/components/Site";
 import { day, factorName, num, pct, usd } from "@/lib/format";
 
 const live = data.live;
 const bt = data.backtest;
 const perf = bt.performance;
+
+// The year that made the most, and what all the others made together: the backtest's story in two numbers.
+const allYears = years(bt.monthly);
+const bestYear = allYears.reduce((a, b) => (b.ret > a.ret ? b : a), allYears[0]);
+const restOfYears = allYears.filter((y) => y !== bestYear).reduce((g, y) => g * (1 + y.ret), 1) - 1;
+
+const significant = data.factors.filter((f) => Math.abs(f.t) >= 2).map((f) => f.factor);
 
 export default function Page() {
   const liveDays = live.equity.length;
@@ -46,11 +55,7 @@ export default function Page() {
             )}
             <div className="mt-10" data-testid="live-chart" data-points={liveDays}>
               {liveDays >= 2 ? (
-                <Chart
-                  points={live.equity.map((p) => ({ session: p.session, value: p.equity }))}
-                  base={live.base_equity ?? live.equity[0].equity}
-                  label="Paper account equity at each close since the start"
-                />
+                <LiveField points={live.equity} base={live.base_equity ?? live.equity[0].equity} />
               ) : (
                 <p className="card px-5 py-8 text-muted">
                   The first session&apos;s orders went in for the {live.start ? day(live.start) : "next"} open. Its
@@ -131,6 +136,13 @@ export default function Page() {
                 base={bt.capital ?? bt.curve[0].equity}
                 label="Backtest equity, net of costs"
               />
+            </div>
+            <div className="mt-14" data-testid="month-field">
+              <p className="prose mb-6 max-w-[68ch]">
+                Month by month, the result is mostly one year: {bestYear.year} made {pct(bestYear.ret)}, and the other{" "}
+                {allYears.length - 1} years together made {pct(restOfYears)}.
+              </p>
+              <MonthField monthly={bt.monthly} />
             </div>
             <div className="mt-10 grid gap-10 md:grid-cols-2">
               <table className="tbl">
@@ -231,6 +243,15 @@ export default function Page() {
                 How well each factor ranked next month&apos;s returns across S&amp;P 500 members from 2017 to 2025: the mean
                 rank correlation (IC), its t-statistic, and the monthly return of the top fifth over the bottom fifth.
               </SectionHead>
+            </div>
+            <div className="mt-8" data-testid="factor-field">
+              <FactorField decay={data.decay} accent={significant} />
+              <p className="prose-mute mt-4 max-w-[68ch] text-sm">
+                {significant.length
+                  ? `${significant.map(factorName).join(" and ")}, in orange, ${significant.length === 1 ? "is the only factor" : "are the only factors"} whose one-month rank IC has a t-statistic of 2 or more.`
+                  : "No factor's one-month rank IC has a t-statistic of 2 or more."}{" "}
+                A factor that grows toward the back predicts slowly; a blue-grey one predicted the wrong way.
+              </p>
             </div>
             <table className="tbl mt-8">
               <caption className="sr-only">Factor research</caption>

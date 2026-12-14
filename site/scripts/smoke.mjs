@@ -42,9 +42,18 @@ try {
     const bt = page.locator('[data-testid="backtest-chart"] path.line');
     const d = (await bt.getAttribute("d")) ?? "";
     if ((d.match(/[ML]/g) ?? []).length !== data.backtest.curve.length) fail("backtest chart is missing points");
-    // the live chart, or the note that stands in for it until there are two closes
-    const live = page.locator('[data-testid="live-chart"]');
-    if (data.live.equity.length >= 2 && !(await live.locator("path.line").count())) fail("live chart missing");
+    // the 3D figures: each shows its pin field once three.js is drawing, or its flat version until then (and on
+    // a browser without WebGL), and always carries its numbers in a table for screen readers
+    await page.waitForTimeout(2500);
+    const fields = ["month-field", "factor-field"];
+    if (data.live.equity.length >= 2) fields.push("live-chart");
+    for (const id of fields) {
+      const f = page.locator(`[data-testid="${id}"]`);
+      const canvas = await f.locator("canvas").count();
+      const flat = await f.locator('[aria-hidden="true"] table, [aria-hidden="true"] ul, [aria-hidden="true"] svg').count();
+      if (!canvas && !flat) fail(`${id}: neither the 3D field nor its flat version`);
+      if (!(await f.locator(".sr-only table").count())) fail(`${id}: no table for screen readers`);
+    }
 
     // the page fits the phone's width
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -55,7 +64,7 @@ try {
   }
   console.log(
     `smoke: ${sections.length} sections, figures match data/site.json, backtest chart ${data.backtest.curve.length} points, ` +
-      `desktop and phone, no errors`,
+      `3D figures present, desktop and phone, no errors`,
   );
 } finally {
   await browser.close();
