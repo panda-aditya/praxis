@@ -7,6 +7,9 @@ it reports the share of depth events that landed in a synced book, the gaps and 
 any moment the best bid reached the best ask, and the last top of book.
 
     python -m praxis.crypto.check --root /var/lib/praxis/crypto
+
+``--root`` takes several folders, such as the recorder's own and the archive that
+praxis.crypto.archive moves finished days to; their files are read as one recording.
 """
 
 from __future__ import annotations
@@ -49,17 +52,28 @@ class Report:
         return self.symbols.setdefault(s, SymbolReport())
 
 
-def _rows(root: Path, stream: str) -> Iterator[tuple[int, str, str]]:
-    for path in sorted((root / stream).rglob("*.tsv.gz")):
+def _files(roots: list[Path], stream: str) -> list[Path]:
+    """Every file of a stream across the roots, in recording order; a file in two roots is
+    read once."""
+    found: dict[str, Path] = {}
+    for root in roots:
+        for path in (root / stream).rglob("*.tsv.gz"):
+            found.setdefault(path.relative_to(root / stream).as_posix(), path)
+    return [found[k] for k in sorted(found)]
+
+
+def _rows(roots: list[Path], stream: str) -> Iterator[tuple[int, str, str]]:
+    for path in _files(roots, stream):
         for ns, text in read_rows(path):
             yield ns, stream, text
 
 
-def check(root: Path) -> Report:
+def check(root: Path | list[Path]) -> Report:
+    roots = [root] if isinstance(root, Path) else root
     report = Report()
     books: dict[str, L2Book] = {}
     merged = heapq.merge(
-        _rows(root, "depth"), _rows(root, "snapshot"), _rows(root, "trade"),
+        _rows(roots, "depth"), _rows(roots, "snapshot"), _rows(roots, "trade"),
         key=lambda r: r[0],
     )  # fmt: skip
     for ns, stream, text in merged:
@@ -116,9 +130,9 @@ def check(root: Path) -> Report:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check a recording of Binance books.")
-    parser.add_argument("--root", default="data/crypto")
+    parser.add_argument("--root", nargs="+", default=["data/crypto"])
     args = parser.parse_args(argv)
-    report = check(Path(args.root))
+    report = check([Path(r) for r in args.root])
     if report.first_ns is None:
         print("nothing recorded")
         return 1

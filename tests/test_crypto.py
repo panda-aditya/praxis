@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from praxis.crypto import binance
+from praxis.crypto.archive import ArchiveConflict, archive
 from praxis.crypto.check import check
 from praxis.crypto.l2book import Gap, L2Book
 from praxis.crypto.recorder import HourlyWriter, Writers, read_rows, run_feed
@@ -234,3 +235,63 @@ def test_failing_snapshots_end_the_session_after_five(tmp_path: Path) -> None:
     assert len(calls) == 5
     assert [m["recorder"] for m in marks] == ["connect"] + ["snapshot_failed"] * 5 + ["disconnect"]
     assert "5 snapshots failed in a row" in marks[-1]["error"]
+
+
+def _day(root: Path, stream: str, day: str, name: str, body: bytes) -> Path:
+    p = root / stream / day / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(body)
+    return p
+
+
+def test_archive_moves_only_finished_days_and_verifies_each_copy(tmp_path: Path) -> None:
+    root, to = tmp_path / "rec", tmp_path / "drive"
+    old = _day(root, "depth", "2026-11-01", "05.1.tsv.gz", b"old")
+    _day(root, "trade", "2026-11-01", "05.1.tsv.gz", b"t")
+    recent = _day(root, "depth", "2026-12-13", "05.1.tsv.gz", b"new")
+    m = archive(root, to, keep_days=30, today=dt.date(2026, 12, 14))
+    assert (m.days, m.files, m.bytes) == (2, 2, 4)
+    assert not old.exists()
+    assert not old.parent.exists()
+    assert (to / "depth" / "2026-11-01" / "05.1.tsv.gz").read_bytes() == b"old"
+    assert recent.exists()  # inside the 30 days kept
+    assert not list(to.rglob("*.part"))
+
+
+def test_archive_never_overwrites_a_different_file(tmp_path: Path) -> None:
+    root, to = tmp_path / "rec", tmp_path / "drive"
+    src = _day(root, "depth", "2026-11-01", "05.1.tsv.gz", b"ours")
+    _day(to, "depth", "2026-11-01", "05.1.tsv.gz", b"theirs")
+    with pytest.raises(ArchiveConflict):
+        archive(root, to, keep_days=30, today=dt.date(2026, 12, 14))
+    assert src.read_bytes() == b"ours"
+    assert (to / "depth" / "2026-11-01" / "05.1.tsv.gz").read_bytes() == b"theirs"
+
+
+def test_archive_dry_run_and_minimum_keep(tmp_path: Path) -> None:
+    root, to = tmp_path / "rec", tmp_path / "drive"
+    src = _day(root, "depth", "2026-11-01", "05.1.tsv.gz", b"x")
+    assert archive(root, to, keep_days=30, today=dt.date(2026, 12, 14), dry_run=True).files == 1
+    assert src.exists()
+    assert not to.exists()
+    with pytest.raises(ValueError, match="at least"):
+        archive(root, to, keep_days=1)
+
+
+def test_check_reads_the_recorder_folder_and_the_archive_as_one(tmp_path: Path) -> None:
+    rec, drive = tmp_path / "rec", tmp_path / "drive"
+    hour = 3_600 * 10**9
+    t0 = int(dt.datetime(2026, 11, 1, 5, tzinfo=dt.UTC).timestamp()) * 10**9
+    old = HourlyWriter(rec, "trade", start_ns=1)
+    old.write(t0, json.dumps({"stream": "btcusdt@trade", "data": trade(1)}))
+    old.close()
+    # the old day now lives only in the archive
+    archive(rec, drive, keep_days=30, today=dt.date(2026, 12, 14))
+    new = HourlyWriter(rec, "trade", start_ns=2)
+    new.write(t0 + 40 * 24 * hour, json.dumps({"stream": "btcusdt@trade", "data": trade(2)}))
+    new.close()
+    assert list((drive / "trade").iterdir())
+    assert not (rec / "trade" / "2026-11-01").exists()
+    r = check([rec, drive])
+    assert r.symbols["BTCUSDT"].trades == 2
+    assert r.first_ns == t0

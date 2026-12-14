@@ -6,17 +6,18 @@ import gzip
 import json
 import sqlite3
 from collections.abc import Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from praxis.ingest.sec_facts import ARCHIVES_URL, DATA_URL, SecData
-from praxis.text.features import FilingText, cosine, text_features, word_counts
+from praxis.text.features import FilingText, TextFeatures, cosine, text_features, word_counts
 from praxis.text.fetch import Document, documents_from_submissions, html_to_text
 from praxis.text.finbert import Probabilities, Score, summarise
 from praxis.text.pipeline import fetch_company, score_pending
 from praxis.text.sections import extract, sentences
+from praxis.text.signals import SIGNALS, TextHistory
 from praxis.text.store import TextStore
 
 FIXTURES = Path(__file__).parent / "fixtures" / "text"
@@ -391,3 +392,28 @@ def test_a_version_1_store_gains_the_device_column(tmp_path: Path) -> None:
     store = TextStore.open(path)
     assert store.conn.execute("PRAGMA user_version").fetchone() == (2,)
     assert store.conn.execute("SELECT device FROM section_scores").fetchall() == [("cpu",)]
+
+
+def _tf(accn: str, day: int, tone: float | None, risk: float | None = None) -> TextFeatures:
+    at = datetime(2024, 1, day, 21, tzinfo=UTC)
+    return TextFeatures(accn=accn, cik="1", form="10-Q", available_at=at, tone=tone,
+                        tone_change=None, risk_change=risk)  # fmt: skip
+
+
+def test_text_signals_read_only_filings_available_and_recent_enough() -> None:
+    h = TextHistory({"1": [_tf("a", 2, 0.1, 0.3), _tf("b", 10, None), _tf("c", 20, 0.5)]})
+    day = timedelta(days=1)
+    at = datetime(2024, 1, 15, 21, tzinfo=UTC)
+    # "c" is not available yet; "b" has no tone, so the tone comes from "a"
+    assert h.value("1", "tone", at, 30 * day) == 0.1
+    # too old for a 5-day limit, and nothing newer defines it
+    assert h.value("1", "tone", at, 5 * day) is None
+    # a filing available exactly at the decision time counts
+    assert h.value("1", "tone", datetime(2024, 1, 20, 21, tzinfo=UTC), day) == 0.5
+    assert h.value("2", "tone", at, 30 * day) is None
+
+
+def test_risk_factor_stability_is_minus_the_change() -> None:
+    assert SIGNALS["risk_factor_stability"].sign == -1.0
+    assert SIGNALS["risk_factor_stability"].feature == "risk_change"
+    assert SIGNALS["mdna_tone"].sign == SIGNALS["mdna_tone_change"].sign == 1.0
