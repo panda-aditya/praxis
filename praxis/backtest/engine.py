@@ -248,7 +248,7 @@ def run(
                     Unfilled(d, o.symbol, o.side, o.quantity, o.limit, "no bar", None)
                 )
                 continue
-            px = market.open_price(o.symbol, d) or bar.open
+            px = market.open_price(o.symbol, d, o.side) or bar.open
             if not fills(o.side, o.limit, px):
                 result.unfilled.append(
                     Unfilled(d, o.symbol, o.side, o.quantity, o.limit, "open beyond limit", px)

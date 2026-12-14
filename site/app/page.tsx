@@ -31,9 +31,19 @@ export default function Page() {
                 value={liveDays ? usd(live.equity[liveDays - 1].equity) : "—"}
                 label={live.as_of ? `Equity, ${day(live.as_of)}` : "Equity"}
               />
-              <Stat value={String(sessions.length)} label="Sessions traded" />
+              <Stat
+                value={String(sessions.filter((s) => s.sent > 0 || s.filled_symbols > 0).length)}
+                label="Sessions traded"
+              />
               <Stat value={String(sessions.filter((s) => s.reconciled).length)} label="Reconciled clean" />
             </div>
+            {live.missing_equity.length > 0 && (
+              <p className="mt-6 text-sm text-muted" data-testid="missing-equity">
+                The broker returned no equity for {live.missing_equity.length} session
+                {live.missing_equity.length === 1 ? "" : "s"} ({live.missing_equity.map(day).join(", ")}): the line
+                skips {live.missing_equity.length === 1 ? "it" : "them"} rather than fill in a value.
+              </p>
+            )}
             <div className="mt-10" data-testid="live-chart" data-points={liveDays}>
               {liveDays >= 2 ? (
                 <Chart
@@ -69,7 +79,15 @@ export default function Page() {
                     <td className="n">{s.sent}</td>
                     <td className="n">{s.skipped}</td>
                     <td className="n">{s.reconciled || s.unexplained ? s.filled_symbols : "—"}</td>
-                    <td>{s.reconciled ? "clean" : s.unexplained ? `${s.unexplained} differences` : "after the next close"}</td>
+                    <td>
+                      {s.reconciled
+                        ? "clean"
+                        : s.accepted
+                          ? `${s.unexplained} differences, explained`
+                          : s.unexplained
+                            ? `${s.unexplained} differences`
+                            : "after the next close"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -161,9 +179,12 @@ export default function Page() {
             </div>
             <div className="mt-8 grid gap-10 md:grid-cols-2">
               <table className="tbl">
-                <caption className="sr-only">Return by source</caption>
+                <caption className="caption-bottom pt-3 text-left text-xs text-muted">
+                  Hypothetical: the target weights&apos; close-to-close returns, before costs and without missed fills,
+                  so the total differs from the net return.
+                </caption>
                 <thead>
-                  <tr><th>Return by source</th><th className="n">{bt.attribution.periods} months</th></tr>
+                  <tr><th>Return by source (target weights)</th><th className="n">{bt.attribution.periods} months</th></tr>
                 </thead>
                 <tbody>
                   <tr><td>Market</td><td className="n">{pct(bt.attribution.market)}</td></tr>
@@ -259,7 +280,9 @@ export default function Page() {
               <p>
                 <b>Limits.</b> Free data only: prices from Alpaca from 2016, filings from SEC EDGAR. The backtest
                 fills an order at the opening-auction price when that price is inside the order&apos;s limit, and the
-                paper account simulates its fills too, so neither tests a real place in the queue. See the{" "}
+                paper account simulates its fills too, so neither tests a real place in the queue. The backtest sends a
+                long-to-short flip as one order and leaves a missed order until the next rebalance; the paper account
+                flips over two sessions and tops missed orders up for five. See the{" "}
                 <a className="underline" href={`${BLOB}/README.md`} target="_blank" rel="noopener noreferrer">
                   README
                 </a>{" "}

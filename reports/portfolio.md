@@ -25,19 +25,21 @@ Net of trading costs and borrow. Paper simulation, not real money.
 
 ## Return by source (106 holding periods, at start-of-period weights)
 
+Hypothetical: the target weights' close-to-close returns, before costs and without missed fills or the overnight move before the first fill, so it does not add up to the net return above.
+
 | source | return |
 |---|---|
 | market | -0.00% |
-| factor: book_to_price | -6.30% |
-| factor: earnings_yield | +0.67% |
+| factor: book_to_price | -6.29% |
+| factor: earnings_yield | +0.66% |
 | factor: gross_profitability | +2.28% |
 | factor: low_accruals | -1.82% |
-| factor: low_leverage | -1.48% |
+| factor: low_leverage | -1.51% |
 | factor: low_volatility | +0.77% |
 | factor: momentum | +3.54% |
-| factor: reversal | +0.03% |
-| specific | +12.30% |
-| **total** | +9.99% |
+| factor: reversal | +0.02% |
+| specific | +12.31% |
+| **total** | +9.98% |
 
 ## Return by sector
 
@@ -51,7 +53,7 @@ Net of trading costs and borrow. Paper simulation, not real money.
 | Manuf | +4.05% |
 | Money | +3.24% |
 | NoDur | +5.06% |
-| Other | +2.73% |
+| Other | +2.71% |
 | Shops | +1.37% |
 | Telcm | +2.84% |
 | Utils | -2.44% |

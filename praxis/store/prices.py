@@ -231,10 +231,11 @@ class PriceStore:
             "AND available_at <= ? ORDER BY session",
             (symbol, start.isoformat(), end.isoformat(), to_iso(as_of)),
         ).fetchall()
-        raw = [_bar(r, self._shared) for r in rows]
+        raw = version_at([_bar(r, self._shared) for r in rows],
+                         self.earlier_versions(symbol, start, end), as_of)  # fmt: skip
         if adjustment == "raw" or not raw:
             return raw
-        actions = self.actions(symbol, as_of)
+        actions = effective(self.actions(symbol, as_of), as_of)
         if adjustment == "split":
             actions = [a for a in actions if a.kind == "split"]
         return adjust(raw, actions, lambda ex: self._close_before(symbol, ex, as_of))
@@ -267,6 +268,22 @@ class PriceStore:
         ).fetchone()
         return _bar(row, self._shared) if row else None
 
+    def first_sessions(self) -> dict[str, date]:
+        """Each symbol's earliest stored session."""
+        rows = self.conn.execute("SELECT symbol, MIN(session) FROM bars GROUP BY symbol")
+        return {s: date.fromisoformat(d) for s, d in rows}
+
+    def earlier_versions(self, symbol: str, start: date, end: date) -> list[tuple[Bar, datetime]]:
+        """Versions of bars the source later revised: (the version, when it was replaced),
+        by session and order of replacement. A version was what the store held until
+        it was replaced."""
+        rows = self.conn.execute(
+            f"SELECT {_BAR_COLUMNS}, replaced_at FROM bar_revisions WHERE symbol = ? "
+            "AND session BETWEEN ? AND ? ORDER BY session, revision",
+            (symbol, start.isoformat(), end.isoformat()),
+        ).fetchall()
+        return [(_bar(r[:12], self._shared), from_iso(r[12])) for r in rows]
+
     def sessions_with_bars(self, symbol: str) -> set[date]:
         rows = self.conn.execute("SELECT session FROM bars WHERE symbol = ?", (symbol,))
         return {date.fromisoformat(r[0]) for r in rows}
@@ -289,6 +306,38 @@ def bar_problem(b: Bar) -> str | None:
     if b.volume is None or b.volume < 0:
         return "missing or negative volume"
     return None
+
+
+_BAR_COLUMNS = (
+    "symbol, session, open, high, low, close, volume, vwap, trade_count, source, "
+    "available_at, ingested_at"
+)
+
+
+def version_at(
+    bars: Sequence[Bar], earlier: Iterable[tuple[Bar, datetime]], as_of: datetime
+) -> list[Bar]:
+    """Each bar as the store held it at ``as_of``: where the source revised a bar after
+    ``as_of``, the version that was replaced first after then. A bar never revised, or
+    revised before ``as_of``, is read as it is now. The first version stored is taken
+    as known from the bar's own ``available_at``: no earlier vintage exists to say
+    otherwise."""
+    held: dict[date, Bar] = {}
+    for version, replaced_at in earlier:  # by session, then order of replacement
+        if replaced_at > as_of and version.session not in held:
+            held[version.session] = version
+    if not held:
+        return list(bars)
+    return [held.get(b.session, b) for b in bars]
+
+
+def effective(actions: Iterable[CorporateAction], as_of: datetime) -> list[CorporateAction]:
+    """Actions whose ex-date has arrived by ``as_of`` (New York date): an announced split
+    or dividend changes no price before it takes effect, however early it was known."""
+    from praxis.calendar import NEW_YORK
+
+    today = as_of.astimezone(NEW_YORK).date()
+    return [a for a in actions if a.ex_date <= today]
 
 
 def adjust(

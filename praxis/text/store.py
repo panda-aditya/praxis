@@ -48,10 +48,13 @@ CREATE TABLE IF NOT EXISTS section_scores (
     positive      REAL,
     negative      REAL,
     scored_at     TEXT NOT NULL,
+    device        TEXT NOT NULL,
     PRIMARY KEY (accn, section, model, revision)
 ) WITHOUT ROWID;
 """
-_VERSION = 1
+# 2: scores record the device they were computed on (a GPU and a CPU can differ in the
+# last decimal places), and one model and revision is scored on one device only.
+_VERSION = 2
 
 
 def _pack(text: str | None) -> bytes | None:
@@ -75,7 +78,15 @@ class TextStore:
         (version,) = conn.execute("PRAGMA user_version").fetchone()
         if version > _VERSION:
             raise RuntimeError(f"text store schema {version} is newer than this code")
-        conn.executescript(f"BEGIN;\n{_SCHEMA}\nPRAGMA user_version = {_VERSION};\nCOMMIT;")
+        # Version 1 had no device column; every score it could hold was computed on a CPU.
+        migrate = (
+            "ALTER TABLE section_scores ADD COLUMN device TEXT NOT NULL DEFAULT 'cpu';"
+            if version == 1
+            else ""
+        )
+        conn.executescript(
+            f"BEGIN;\n{_SCHEMA}\n{migrate}\nPRAGMA user_version = {_VERSION};\nCOMMIT;"
+        )
         conn.execute("PRAGMA foreign_keys = ON")
 
     @classmethod
@@ -136,10 +147,21 @@ class TextStore:
         model: str,
         revision: str,
         scored_at: datetime,
+        device: str,
     ) -> None:
         with self.conn:
+            other = self.conn.execute(
+                """SELECT device FROM section_scores
+                   WHERE model = ? AND revision = ? AND device != ? LIMIT 1""",
+                (model, revision, device),
+            ).fetchone()
+            if other is not None:
+                raise ValueError(
+                    f"{model} at {revision} is already scored on {other[0]}, not {device}: "
+                    "one model and revision is scored on one device only"
+                )
             self.conn.execute(
-                "INSERT INTO section_scores VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO section_scores VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     accn,
                     section,
@@ -150,6 +172,7 @@ class TextStore:
                     score.positive,
                     score.negative,
                     to_iso(scored_at),
+                    device,
                 ),
             )
 

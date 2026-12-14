@@ -198,6 +198,10 @@ def render(
     lines += [
         f"## Return by source ({periods} holding periods, at start-of-period weights)",
         "",
+        "Hypothetical: the target weights' close-to-close returns, before costs and without "
+        "missed fills or the overnight move before the first fill, so it does not add up to "
+        "the net return above.",
+        "",
         "| source | return |",
         "|---|---|",
         f"| market | {attr.market:+.2%} |",

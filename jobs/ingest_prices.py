@@ -8,6 +8,12 @@ Usage:
 Needs APCA_API_KEY_ID and APCA_API_SECRET_KEY (environment or .env). Paper-trading keys
 work for market data. Re-running is safe: rows are keyed by symbol and session.
 
+After the membership data's anchor date the membership is carried forward, as the live
+job does (for at most 35 days; past that the membership data must be rebuilt), and a run
+that finds no tickers fails. ``--min-history-start`` fetches from that date any ticker
+whose stored history starts after it or is missing, so a partial first download is
+completed by the next run instead of being left short.
+
 Each point-in-time ticker is requested under its own name, as it traded on each date. If
 the source has nothing for it, the job retries with the ticker the stock was later renamed
 to, read as the security that held that ticker on the rename date (so through its earlier
@@ -123,24 +129,40 @@ def main() -> None:
     ap.add_argument(
         "--skip", type=int, default=0, help="resume: skip this many tickers already ingested"
     )
+    ap.add_argument(
+        "--min-history-start",
+        type=date.fromisoformat,
+        default=None,
+        help="also fetch from this date every ticker whose stored bars start after it",
+    )
     ap.add_argument("--report-only", action="store_true")
     ap.add_argument("--report-start", type=date.fromisoformat, default=date(2016, 1, 1))
     args = ap.parse_args()
 
-    universe = Universe.load()
     today = utc_now().date()
     end = args.end or calendar.previous_session(today)
+    universe = Universe.load().carried_forward(end)
     args.db.parent.mkdir(parents=True, exist_ok=True)
     store = PriceStore(connect(args.db))
 
     if not args.report_only:
         tickers = (args.symbols or tickers_between(universe, args.start, end))[args.skip :]
+        if not tickers:
+            raise SystemExit(f"no tickers to ingest for {args.start}..{end}")
+        short: list[str] = []
+        if args.min_history_start is not None and args.min_history_start < args.start:
+            first = store.first_sessions()
+            short = [t for t in tickers if first.get(t, date.max) > args.min_history_start]
         print(f"ingesting {len(tickers)} tickers, {args.start}..{end}, feed {args.feed}")
         try:
             keys = alpaca_keys()
         except MissingSettingError as e:
             raise SystemExit(str(e)) from None
         source = AlpacaData(http_fetch(keys), feed=args.feed)
+        if short:
+            print(f"  {len(short)} tickers have no history from {args.min_history_start}: "
+                  "fetching it")  # fmt: skip
+            ingest(source, store, universe, short, args.min_history_start, end)
         stats = ingest(source, store, universe, tickers, args.start, end)
         print(
             f"wrote {stats['bars']:,} bars and {stats['actions']:,} corporate actions; "

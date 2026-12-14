@@ -63,7 +63,11 @@ def main() -> None:
     ap.add_argument("--limit", type=int, help="score at most this many filings")
     ap.add_argument("--batch", type=int, default=32)
     ap.add_argument("--threads", type=int)
-    ap.add_argument("--device", default="cpu")
+    ap.add_argument(
+        "--device",
+        default="cuda",
+        help="cuda (the default; scoring every filing on a CPU takes days) or cpu",
+    )
     args = ap.parse_args()
 
     args.db.parent.mkdir(parents=True, exist_ok=True)
@@ -90,8 +94,15 @@ def main() -> None:
                 )
 
     if not args.fetch_only:
+        import torch
+
         from praxis.text.finbert import FinBert
 
+        if args.device.startswith("cuda") and not torch.cuda.is_available():
+            raise SystemExit(
+                "no CUDA GPU: install the GPU build of torch (uv sync --group text, on "
+                "Windows) or pass --device cpu"
+            )
         scorer = FinBert(device=args.device, batch_size=args.batch, threads=args.threads)
         t0 = time.perf_counter()
 

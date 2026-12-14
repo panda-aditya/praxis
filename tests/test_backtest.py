@@ -424,3 +424,60 @@ def test_which_opening_price_fills_does_not_depend_on_trading_after_the_open() -
         market = MemoryPrices(bars, [], {"A": {TUE: 102.0}})
         fills.append([f.price for f in run(EnterThenHold({"A": 0.5}), market, UNIVERSE, cfg).fills])
     assert fills == [[102.0], [102.0]]
+
+
+# --- the final review's fixes -----------------------------------------------------------
+
+
+def test_research_returns_count_a_late_valued_distribution_only_once_known() -> None:
+    # A pays 10 a share on Wednesday, first valued at Friday's open.
+    bars = [bar("A", d, 100, 100) for d in (MON, TUE, WED, THU, FRI)]
+    late = replace(dividend("A", WED, 10.0), available_at=calendar.session_open(FRI))
+    market = MemoryPrices(bars, [late])
+    # Tuesday to Thursday: the holder is owed it, but its value is not known by Thursday.
+    r = holding_return(market, UNIVERSE, "A", TUE, THU)
+    assert r is not None
+    assert r[0] == pytest.approx(0.0)
+    # Carried over into Thursday to Friday, it is paid when its value becomes known.
+    r = holding_return(market, UNIVERSE, "A", THU, FRI, held=True)
+    assert r is not None
+    assert r[0] == pytest.approx(0.10)
+    # A new buyer at Thursday's close bought after the ex-date and is owed nothing.
+    r = holding_return(market, UNIVERSE, "A", THU, FRI)
+    assert r is not None
+    assert r[0] == pytest.approx(0.0)
+    # Known within the period, it counts there.
+    r = holding_return(market, UNIVERSE, "A", TUE, FRI)
+    assert r is not None
+    assert r[0] == pytest.approx(0.10)
+
+
+def test_an_announced_split_changes_no_price_before_its_ex_date() -> None:
+    # A 2-for-1 split on Thursday, known since Monday's open.
+    early = replace(split("A", THU, 2.0), available_at=calendar.session_open(MON))
+    market = MemoryPrices(A_BARS, [early])
+    wed = calendar.session_close(WED)
+    assert [b.close for b in market.bars("A", MON, WED, wed, "split")] == [100, 102, 104]
+    thu = calendar.session_close(THU)
+    assert [b.close for b in market.bars("A", MON, THU, thu, "split")] == [50, 51, 52, 98]
+
+
+def test_a_disputed_auction_fills_at_the_worse_price_for_the_order() -> None:
+    market = MemoryPrices(A_BARS, [], {"A": {TUE: 107.0, WED: 103.5}})
+    # Tuesday's first trade was 101; an auction 6% away is unresolved.
+    assert market.open_price("A", TUE, "buy") == 107.0
+    assert market.open_price("A", TUE, "sell") == 101.0
+    assert market.open_price("A", TUE) == 101.0
+    # Within 5% the auction is the fill.
+    assert market.open_price("A", WED, "buy") == 103.5
+    assert market.open_price("A", WED, "sell") == 103.5
+
+
+def test_a_decision_reads_the_bar_version_stored_at_the_time() -> None:
+    old = bar("A", TUE, 101, 101.5)
+    revised_at = calendar.session_close(THU)
+    market = MemoryPrices(A_BARS, [], None, [(old, revised_at)])
+    before = market.bars("A", TUE, TUE, calendar.session_close(WED))
+    assert [b.close for b in before] == [101.5]
+    after = market.bars("A", TUE, TUE, calendar.session_close(FRI))
+    assert [b.close for b in after] == [102]

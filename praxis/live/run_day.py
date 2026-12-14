@@ -44,7 +44,7 @@ from typing import Protocol
 
 from praxis import calendar, chain
 from praxis.live.broker import Broker, Position
-from praxis.live.journal import Journal, JournalError
+from praxis.live.journal import Event, Journal, JournalError
 from praxis.live.orders import (
     Planned,
     Recheck,
@@ -53,11 +53,13 @@ from praxis.live.orders import (
     check_all,
     check_gross,
     check_worst_case,
+    finish_cancel,
     plan,
     record_intents,
     send_batch,
     short_blockers,
     target_shares,
+    worst_gross,
 )
 from praxis.live.reconcile import reconcile
 from praxis.risk import Checked, Limits, RiskGate
@@ -166,9 +168,17 @@ def run(
     dry_run: bool = False,
     kill_switch: bool = False,
     acknowledge: str | None = None,
-    persist: Callable[[], None] = lambda: None,
+    persist: Callable[[], None] | None = None,
     log: Callable[[str], None] = print,
 ) -> Outcome:
+    """One day's run. A real run (not ``dry_run``) must be given ``persist``, which saves
+    the journal where every runner sees it (the workflow pushes it to main) after the
+    batch is recorded and before anything is sent: a second runner then finds the batch
+    and retries it instead of planning another."""
+    if not dry_run and persist is None:
+        raise RunError("a real run needs persist: the journal must be saved before sending")
+    if persist is None:
+        persist = lambda: None  # noqa: E731
     if dry_run:
         return _start(broker, journal, source, no_trade, config, clock, True, kill_switch,
                       acknowledge, persist, log)  # fmt: skip
@@ -290,6 +300,10 @@ def _run(
 
     if retry:
         if journal.batch_cancelled(trade):
+            if not dry_run:
+                filled = finish_cancel(journal, broker, run_id, trade, clock)
+                if filled:
+                    log(f"filled before they were cancelled: {', '.join(filled)}")
             log(f"the batch for {trade} was cancelled after a refusal: nothing to send")
             return Outcome(run_id, decision, trade, [], [], 0, True)
         log(f"retry for {trade}: sending approved intents the broker does not have")
@@ -303,6 +317,7 @@ def _run(
         ]  # fmt: skip
         if any(p.opens_short for p in pending) and not account.shorting_enabled:
             raise RunError("the account cannot sell short: enable shorting or cancel the batch")
+        _retry_gross(journal, trade, held, intents, account.equity, config.max_worst_gross)
         symbols = sorted({i["symbol"] for i in journal.intents(trade)})
         recheck = Recheck(
             RiskGate(config.limits(account.equity), kill_switch=kill_switch),
@@ -374,7 +389,8 @@ def _run(
     for s in skips:
         journal.append("skipped", clock(), run_id=run_id, trade_session=trade.isoformat(),
                        symbol=s.symbol, reason=s.reason)  # fmt: skip
-    record_intents(journal, run_id, trade, planned, checked, clock)
+    valued = {s: targets.closes[s] for s in symbols if s in targets.closes}
+    record_intents(journal, run_id, trade, planned, checked, clock, valued)
     persist()
     sent = send_batch(journal, broker, run_id, trade, clock, deadline)
     return Outcome(run_id, decision, trade, planned, checked, sent, False)
@@ -439,6 +455,34 @@ def _retry_preflight(
     return held
 
 
+def _retry_gross(
+    journal: Journal,
+    trade: date,
+    held: Mapping[str, Decimal],
+    intents: list[Event],
+    equity: Decimal,
+    max_gross: float,
+) -> None:
+    """A retry values the whole book again, every order of the batch included, against
+    the account's equity now: the limit moves with equity, and orders the broker already
+    has can fill as well as the ones still to send."""
+    marker = journal.batch_marker(trade)
+    closes = {s: Decimal(p) for s, p in (marker.get("closes") or {}).items()} if marker else {}
+    for i in intents:
+        closes.setdefault(i["symbol"], Decimal(i["reference_price"]))
+    orders = [
+        (i["symbol"], Decimal(i["qty"] if i["side"] == "buy" else -i["qty"]),
+         Decimal(i["risk"]["max_notional"]))
+        for i in intents
+    ]  # fmt: skip
+    worst = worst_gross(held, orders, closes)
+    if worst > equity * Decimal(repr(max_gross)):
+        raise RunError(
+            f"on retry the worst-case gross after the open ${worst:,.2f} is over "
+            f"{max_gross:.0%} of today's equity ${equity:,.2f}: look before sending the rest"
+        )
+
+
 def _hold_through_actions(
     journal: Journal,
     shares: dict[str, int],
@@ -479,10 +523,16 @@ def accept(journal: Journal, trade_session: date, note: str) -> None:
     """A person explains a session's unexplained differences, so later runs may trade."""
     if not note.strip():
         raise RunError("say what explains the differences")
-    if trade_session.isoformat() not in journal.snapshot_sessions():
-        raise RunError(f"no run recorded positions for {trade_session}")
-    journal.append("discrepancies_accepted", trade_session=trade_session.isoformat(),
-                   note=note.strip())  # fmt: skip
+    day = trade_session.isoformat()
+    summaries = [e for e in journal.events()
+                 if e.kind == "reconcile_summary" and e["trade_session"] == day]  # fmt: skip
+    if not summaries:
+        raise RunError(f"{trade_session} has not been reconciled yet: there is nothing to accept")
+    last = summaries[-1]
+    if not last["unexplained"]:
+        raise RunError(f"{trade_session} reconciled with nothing unexplained")
+    journal.append("discrepancies_accepted", trade_session=day, summary_seq=last.seq,
+                   unexplained=len(last["unexplained"]), note=note.strip())  # fmt: skip
 
 
 def _shell(command: str) -> Callable[[], None]:

@@ -290,6 +290,7 @@ class FakeEdgar:
 class CountingScorer:
     model = "test-model"
     revision = "r1"
+    device = "cpu"
 
     def __init__(self) -> None:
         self.calls = 0
@@ -357,3 +358,36 @@ def test_document_type_is_frozen() -> None:
     )
     with pytest.raises(AttributeError):
         doc.name = "other.htm"  # type: ignore[misc]
+
+
+def test_one_model_and_revision_is_scored_on_one_device() -> None:
+    store = TextStore(sqlite3.connect(":memory:"))
+    edgar, scorer = FakeEdgar(), CountingScorer()
+    fetch_company(SecData(edgar), store, CIK, date(2024, 1, 1), date(2025, 12, 31))
+    scorer.device = "cuda:Test GPU"
+    assert score_pending(store, scorer, limit=1) == 1
+    # Finishing the same model and revision on a CPU would mix the two devices' scores.
+    scorer.device = "cpu"
+    with pytest.raises(ValueError, match="one device only"):
+        score_pending(store, scorer)
+    scorer.device = "cuda:Test GPU"
+    assert score_pending(store, scorer) == 1
+
+
+def test_a_version_1_store_gains_the_device_column(tmp_path: Path) -> None:
+    path = tmp_path / "text.sqlite"
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        """CREATE TABLE section_scores (
+               accn TEXT NOT NULL, section TEXT NOT NULL, model TEXT NOT NULL,
+               revision TEXT NOT NULL, sentences INTEGER NOT NULL, tone REAL,
+               positive REAL, negative REAL, scored_at TEXT NOT NULL,
+               PRIMARY KEY (accn, section, model, revision)) WITHOUT ROWID;
+           INSERT INTO section_scores VALUES
+               ('a', 'mdna', 'm', 'r', 3, 0.1, 0.4, 0.3, '2026-12-01T00:00:00+00:00');
+           PRAGMA user_version = 1;"""
+    )
+    conn.close()
+    store = TextStore.open(path)
+    assert store.conn.execute("PRAGMA user_version").fetchone() == (2,)
+    assert store.conn.execute("SELECT device FROM section_scores").fetchall() == [("cpu",)]

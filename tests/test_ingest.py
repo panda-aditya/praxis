@@ -488,3 +488,18 @@ def test_bars_with_no_trades_are_not_prices() -> None:
     stale = {**raw_bar(date(2017, 9, 5), 66.65), "v": 0, "n": 0}
     assert alpaca_bars.parse_bar("DOW", stale, "test") is None
     assert alpaca_bars.parse_bar("DOW", raw_bar(date(2019, 4, 2), 56.25), "test") is not None
+
+
+def test_a_bar_is_read_as_stored_at_the_decision(tmp_path: Path) -> None:
+    store = PriceStore(connect(tmp_path / "p.sqlite"))
+    d = date(2024, 3, 1)
+    first = alpaca_bars.parse_bar("AAA", raw_bar(d, 10.0), "test")
+    assert first is not None
+    t1, t2 = datetime(2024, 3, 2, tzinfo=UTC), datetime(2024, 3, 9, tzinfo=UTC)
+    store.write_bars([first], t1)
+    store.write_bars([replace(first, close=10.5)], t2)
+    (before,) = store.bars("AAA", d, d, datetime(2024, 3, 4, 21, tzinfo=UTC))
+    assert before.close == 10.0
+    (after,) = store.bars("AAA", d, d, datetime(2024, 3, 11, 21, tzinfo=UTC))
+    assert after.close == 10.5
+    assert store.first_sessions() == {"AAA": d}

@@ -9,6 +9,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -28,6 +29,7 @@ from praxis.live.broker import (
 )
 from praxis.live.journal import Journal, JournalError, client_order_id
 from praxis.live.orders import Planned, RunError, check_worst_case, plan, target_shares
+from praxis.live.record import live_record
 from praxis.live.run_day import (
     LiveConfig,
     Outcome,
@@ -62,6 +64,7 @@ class FakeBroker:
         self.crash_after_accept: set[str] = set()
         self.refuse: set[str] = set()
         self.not_lendable: set[str] = set()
+        self.cancel_fails: set[str] = set()
         self.on_submit: Callable[[NewOrder], None] | None = None
 
     def account(self) -> Account:
@@ -111,6 +114,8 @@ class FakeBroker:
 
     def cancel(self, order_id: str) -> None:
         for cid, o in self.book.items():
+            if o.id == order_id and cid in self.cancel_fails:
+                raise BrokerError("HTTP 500: cancel failed")
             if o.id == order_id:
                 self.book[cid] = replace(o, status="canceled")
                 self.cancels.append(cid)
@@ -184,6 +189,7 @@ def go(
         journal=journal,
         source=source,
         no_trade=kw.pop("no_trade", lambda d, s: {}),  # type: ignore[arg-type]
+        persist=kw.pop("persist", lambda: None),  # type: ignore[arg-type]
         clock=ticking(at),
         log=lambda s: None,
         **kw,  # type: ignore[arg-type]
@@ -921,3 +927,145 @@ def test_the_live_record_starts_at_the_first_session_sent_and_is_never_reset(
     assert (first["trade_session"], first["sent"], first["reconciled"]) == ("2026-12-15", 4, True)
     assert first["filled_symbols"] == 4
     assert record["paper"] is True
+
+
+@pytest.mark.parametrize(
+    ("evening", "holiday_evening", "trade"),
+    [
+        # Thursday 24 December, then Christmas Day (no session): both nights trade Monday 28th.
+        (datetime(2026, 12, 25, 1, 30, tzinfo=UTC), datetime(2026, 12, 26, 1, 30, tzinfo=UTC),
+         date(2026, 12, 28)),
+        # The month-end rebalance on Thursday 31 December, then New Year's Day.
+        (datetime(2027, 1, 1, 1, 30, tzinfo=UTC), datetime(2027, 1, 2, 1, 30, tzinfo=UTC),
+         date(2027, 1, 4)),
+    ],
+)  # fmt: skip
+def test_the_night_of_a_market_holiday_sends_nothing_twice(
+    journal: Journal, evening: datetime, holiday_evening: datetime, trade: date
+) -> None:
+    broker = FakeBroker()
+    first = go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=evening)
+    assert first.sent == 4
+    assert broker.submits == 4
+    assert {o.client_order_id for o in broker.book.values()} == {
+        client_order_id(trade, s, "buy" if w > 0 else "sell") for s, w in WEIGHTS.items()
+    }
+    # The scheduled run on the holiday's evening sees the same decision and trade sessions:
+    # it is a retry of the batch already recorded, and sends nothing again.
+    again = go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=holiday_evening)
+    assert again.retry
+    assert again.sent == 0
+    assert broker.submits == 4
+    assert len(broker.book) == 4
+    assert all(o.is_open for o in broker.book.values())
+    assert sum(e.kind == "intents_recorded" for e in journal.events()) == 1
+    # The orders fill at the next open, and the next evening reconciles them cleanly.
+    broker.auction()
+    after = calendar.session_close(trade) + timedelta(hours=4)
+    go(broker, journal, FakeSource(WEIGHTS, CLOSES, rebalance=False), at=after)
+    summary = [e for e in journal.events() if e.kind == "reconcile_summary"][-1]
+    assert summary["trade_session"] == trade.isoformat()
+    assert not summary["unexplained"]
+
+
+# --- the final review's fixes -----------------------------------------------------------
+
+
+def test_a_failed_cancel_after_a_refusal_is_finished_by_the_retry(journal: Journal) -> None:
+    broker = FakeBroker()
+    broker.refuse.add(client_order_id(TUESDAY, "CCC", "buy"))
+    stuck = client_order_id(TUESDAY, "AAA", "buy")
+    broker.cancel_fails.add(stuck)
+    with pytest.raises(RunError, match="cancelling the session's orders failed"):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES))
+    assert broker.book[stuck].is_open
+    failed = journal.unresolved_failure()
+    assert failed is not None
+    # The acknowledged retry cancels what is still open, and stops while it cannot.
+    with pytest.raises(RunError, match="cancelling it failed again"):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES), acknowledge=failed["run_id"],
+           at=RETRY_AT)  # fmt: skip
+    broker.cancel_fails.clear()
+    failed = journal.unresolved_failure()
+    assert failed is not None
+    out = go(broker, journal, FakeSource(WEIGHTS, CLOSES), acknowledge=failed["run_id"],
+             at=RETRY_AT + timedelta(minutes=1))  # fmt: skip
+    assert (out.retry, out.sent) == (True, 0)
+    assert not [o for o in broker.book.values() if o.is_open]
+    assert [e.kind for e in journal.events()].count("cancel_confirmed") == 1
+
+
+def test_a_real_run_needs_a_journal_save(journal: Journal) -> None:
+    with pytest.raises(RunError, match="needs persist"):
+        run(
+            broker=FakeBroker(),
+            journal=journal,
+            source=FakeSource(WEIGHTS, CLOSES),
+            no_trade=lambda d, s: {},
+            clock=ticking(MONDAY_EVENING),
+            log=lambda s: None,
+        )
+    assert not journal.events()
+
+
+def test_a_session_can_only_be_accepted_after_a_failed_reconciliation(journal: Journal) -> None:
+    broker = FakeBroker()
+    go(broker, journal, FakeSource(WEIGHTS, CLOSES))
+    with pytest.raises(RunError, match="has not been reconciled yet"):
+        accept(journal, TUESDAY, "before the open")
+    broker.auction()
+    go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=TUESDAY_EVENING)
+    with pytest.raises(RunError, match="nothing unexplained"):
+        accept(journal, TUESDAY, "all clean")
+
+
+def test_an_accepted_session_is_not_shown_as_reconciled_clean(journal: Journal) -> None:
+    broker = FakeBroker()
+    go(broker, journal, FakeSource(WEIGHTS, CLOSES))
+    broker.auction()
+    broker.pos["CCC"] -= 1
+    with pytest.raises(RunError):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=TUESDAY_EVENING)
+    accept(journal, TUESDAY, "one CCC share sold by hand")
+    (session,) = live_record(journal.events(), [], [])["sessions"]
+    assert (session["reconciled"], session["accepted"]) == (False, True)
+    assert session["unexplained"] >= 1
+
+
+def test_a_retry_values_the_whole_book_against_equity_now(journal: Journal) -> None:
+    broker = crashed_batch(journal)
+    marker = journal.batch_marker(TUESDAY)
+    assert marker is not None
+    assert marker["closes"] == {s: p for s, p in sorted(CLOSES.items())}
+    # Equity fell since the batch was planned: the batch's worst case no longer fits.
+    broker.acct = replace(broker.acct, equity=Decimal(3000), last_equity=Decimal(3000))
+    with pytest.raises(RunError, match="on retry the worst-case gross"):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=RETRY_AT)
+    assert broker.submits == 2
+
+
+def test_the_live_record_lists_sessions_with_no_equity() -> None:
+    days = calendar.sessions(date(2026, 12, 11), date(2026, 12, 17))
+    equity = [(d, Decimal(100_000)) for d in days if d != date(2026, 12, 15)]
+    record = live_record([], equity, [], through=date(2026, 12, 17))
+    assert record["missing_equity"] == ["2026-12-15"]
+    assert live_record([], equity, [])["missing_equity"] == []
+
+
+def test_the_equity_history_asks_for_an_end_date() -> None:
+    seen: list[dict[str, str]] = []
+
+    class Spy(AlpacaPaperBroker):
+        def _call(
+            self,
+            method: str,
+            path: str,
+            params: dict[str, str] | None = None,
+            body: dict[str, Any] | None = None,
+        ) -> Any:
+            seen.append(dict(params or {}))
+            return {"timestamp": [], "equity": []}
+
+    Spy(AlpacaKeys("k", "s")).daily_equity(date(2026, 12, 4), date(2027, 3, 1))
+    assert seen[0]["start"] == "2026-12-04"
+    assert seen[0]["end"] == "2027-03-01"

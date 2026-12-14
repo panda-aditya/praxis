@@ -232,15 +232,17 @@ class AlpacaPaperBroker:
     def positions(self) -> list[Position]:
         return [parse_position(r) for r in self._call("GET", "/v2/positions") or []]
 
-    def daily_equity(self, start: date) -> list[tuple[date, Decimal]]:
-        """The account's equity at each session's close from ``start``, as Alpaca's
-        portfolio history reports it (one point per session, stamped at midnight New
-        York)."""
+    def daily_equity(self, start: date, end: date) -> list[tuple[date, Decimal]]:
+        """The account's equity at each session's close from ``start`` to ``end``, as
+        Alpaca's portfolio history reports it (one point per session, stamped at midnight
+        New York). Both ends are given: with only a start, the history stops a month
+        after it."""
         r = self._call(
             "GET",
             "/v2/account/portfolio/history",
-            {"timeframe": "1D", "start": start.isoformat(), "intraday_reporting": "market_hours"},
-        )
+            {"timeframe": "1D", "start": start.isoformat(), "end": end.isoformat(),
+             "intraday_reporting": "market_hours"},
+        )  # fmt: skip
         out: list[tuple[date, Decimal]] = []
         for ts, eq in zip(r.get("timestamp") or [], r.get("equity") or [], strict=True):
             if eq is None:

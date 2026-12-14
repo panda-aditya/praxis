@@ -10,6 +10,7 @@ export type Session = {
   skipped: number;
   filled_symbols: number;
   reconciled: boolean;
+  accepted: boolean;
   unexplained: number;
 };
 
@@ -21,6 +22,7 @@ export type Live = {
   return: number | null;
   sessions: Session[];
   changes: { date: string; change: string }[];
+  missing_equity: string[];
   paper: boolean;
 };
 

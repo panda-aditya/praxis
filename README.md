@@ -73,7 +73,9 @@ The data store (`data/praxis.sqlite`) is built locally and never committed. Keys
 - Free data only. Prices start in 2016, so the backtest covers nine years and one rate cycle.
 - The backtest fills an order at the opening-auction price when that price is inside the order's limit. Alpaca's paper account simulates its fills too, so neither tests a real place in the queue or market impact.
 - A short sale whose opening price gaps past its 5% band can't be capped by a limit-on-open order; the worst-case exposure check documents this.
-- When Alpaca revises a past daily bar, every version is kept, but a backtest reads the latest.
+- When Alpaca revises a past daily bar, every version is kept and a backtest reads the version stored at each decision. The first version downloaded is taken as known from the bar's close: no earlier vintage exists to check it against.
+- The backtest and the paper account execute differently in two ways. The backtest sends a position flip (long to short) as one order; the live job closes the position first and opens the short on a later session, because Alpaca won't short while long. The backtest leaves an order that missed its limit unfilled until the next rebalance; the live job tops it up for five sessions.
+- The return-by-source table attributes the target weights' close-to-close returns before costs, so it doesn't add up to the backtest's net return.
 
 ## Development
 

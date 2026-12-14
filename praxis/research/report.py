@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from praxis import calendar
-from praxis.backtest.data import MemoryPrices
+from praxis.backtest.data import FAR_FUTURE, MemoryPrices
 from praxis.backtest.pit import Fundamentals, PointInTime
 from praxis.research.ic import HEADER, Panel, decay, summarise
 from praxis.signals.factors import FACTORS, Factor, cross_section
@@ -50,16 +50,35 @@ def holding_return(
     if first is None or first.close <= 0:
         return None
     shares, cash, price = 1.0, 0.0, first.close
+    closes_at = calendar.session_close(end)
+    if held:
+        # A distribution that went ex before this period but was valued only during it
+        # (Lennar's Millrose shares) is paid to a holder carried over, as the backtester
+        # pays it at the first open after its value is known.
+        since = calendar.session_close(start)
+        for a in market.actions(ticker, FAR_FUTURE):
+            if (a.kind == "cash_dividend" and a.cash is not None and a.ex_date <= start
+                    and a.available_at > calendar.session_open(a.ex_date)
+                    and since < a.available_at <= closes_at):  # fmt: skip
+                cash += a.cash
     for d in calendar.sessions(calendar.next_session(start), end):
         renamed = dict(universe.renames_on(d))
         ticker = renamed.get(ticker, ticker)
         # As in the backtester: an action filed under the old ticker on the day of a
         # ticker change (a spin-off on the day of a new name) is the holding's.
         acts = [a for a in market.actions_on(d) if renamed.get(a.symbol, a.symbol) == ticker]
+        # A distribution not yet valued at the ex-date's open counts only once its value
+        # is known, and only if that is by this period's close.
+        late = [a for a in acts if a.kind == "cash_dividend"
+                and a.available_at > calendar.session_open(d)]  # fmt: skip
+        acts = [a for a in acts if a not in late]
         if acts:
             before = shares
             shares, cash = apply_actions_to_holding(shares, cash, acts)
             price *= before / shares
+        for a in late:
+            if a.cash is not None and a.available_at <= closes_at:
+                cash += shares * a.cash
         bar = market.bar(ticker, d)
         if bar is not None:
             price = bar.close

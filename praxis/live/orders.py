@@ -153,6 +153,30 @@ def check_gross(
         raise RunError(f"target gross ${gross:,.2f} is over {max_gross:.0%} of ${equity:,.2f}")
 
 
+def worst_gross(
+    held: Mapping[str, Decimal],
+    orders: Iterable[tuple[str, Decimal, Decimal]],
+    closes: Mapping[str, Decimal],
+) -> Decimal:
+    """The largest gross the book can have after the open: each order (symbol, signed
+    shares, most it can fill for) fills or misses on its own, so each symbol is at
+    whichever is larger, its position now or after its order, valued at the worst price
+    its order allows when that is above the close."""
+    after = {s: (q, q) for s, q in held.items()}
+    worst_price: dict[str, Decimal] = {}
+    for symbol, signed, max_notional in orders:
+        now = held.get(symbol, Decimal(0))
+        after[symbol] = (now, now + signed)
+        worst_price[symbol] = max_notional / abs(signed)
+    worst = Decimal(0)
+    for symbol, (before, later) in after.items():
+        price = closes.get(symbol)
+        if price is None:
+            raise RunError(f"{symbol}: held with no close to value it")
+        worst += max(abs(before), abs(later)) * max(price, worst_price.get(symbol, price))
+    return worst
+
+
 def check_worst_case(
     positions: Iterable[Position],
     planned: list[Planned],
@@ -168,25 +192,16 @@ def check_worst_case(
     of a sale's band) when that is above the close; it must stay under ``max_gross``.
     The approved orders' exposure must fit the buying power."""
     held = {p.symbol: p.qty for p in positions}
-    after = {s: (q, q) for s, q in held.items()}
-    worst_price: dict[str, Decimal] = {}
+    orders: list[tuple[str, Decimal, Decimal]] = []
     need = Decimal(0)
     for p, c in zip(planned, checked, strict=True):
         if not c.approved:
             continue
         assert c.max_notional is not None
-        now = held.get(p.symbol, Decimal(0))
-        signed = p.qty if p.side == "buy" else -p.qty
-        after[p.symbol] = (now, now + signed)
-        worst_price[p.symbol] = c.max_notional / p.qty
+        orders.append((p.symbol, Decimal(p.qty if p.side == "buy" else -p.qty), c.max_notional))
         if p.side == "buy" or p.opens_short:
             need += c.max_notional
-    worst = Decimal(0)
-    for symbol, (before, later) in after.items():
-        price = closes.get(symbol)
-        if price is None:
-            raise RunError(f"{symbol}: held with no close to value it")
-        worst += max(abs(before), abs(later)) * max(price, worst_price.get(symbol, price))
+    worst = worst_gross(held, orders, closes)
     if worst > equity * Decimal(repr(max_gross)):
         raise RunError(
             f"worst-case gross after the open ${worst:,.2f} is over {max_gross:.0%} of "
@@ -237,9 +252,12 @@ def record_intents(
     planned: list[Planned],
     checked: list[Checked],
     now: Callable[[], datetime],
+    closes: Mapping[str, Decimal] | None = None,
 ) -> None:
     """Every intent, then the marker that closes the batch. Nothing is sent before the
-    marker, so a run that dies part way through leaves a void batch, not a partial one."""
+    marker, so a run that dies part way through leaves a void batch, not a partial one.
+    The marker keeps the closes the batch was planned at, for every symbol held or
+    ordered, so a retry can value the whole book again."""
     for p, c in zip(planned, checked, strict=True):
         cid = client_order_id(trade_session, p.symbol, p.side)
         journal.append("intent", now(), **_intent_data(run_id, trade_session, p, c, cid))
@@ -250,6 +268,7 @@ def record_intents(
         trade_session=trade_session.isoformat(),
         count=len(planned),
         approved=sum(c.approved for c in checked),
+        closes={s: str(p) for s, p in sorted((closes or {}).items())},
     )
 
 
@@ -345,7 +364,11 @@ def send_batch(
         except OrderRefused as e:
             journal.append("submit_failed", now(), run_id=run_id, client_order_id=cid,
                            error=str(e))  # fmt: skip
-            _cancel(journal, broker, run_id, trade_session, accepted, now, cid)
+            errors = _cancel(journal, broker, run_id, trade_session, accepted, now, cid)
+            if errors:
+                failed = "; ".join(errors)
+                raise RunError(f"{cid} was refused ({e}), and cancelling the session's orders "
+                               f"failed for {failed}: look before trading") from e  # fmt: skip
             raise RunError(f"{cid} was refused, so the session's orders were cancelled: "
                            f"{e}") from e  # fmt: skip
         except BrokerError as e:
@@ -405,7 +428,10 @@ def _cancel(
     accepted: list[BrokerOrder],
     now: Callable[[], datetime],
     refused: str,
-) -> None:
+) -> list[str]:
+    """Cancel the batch's accepted orders; returns the cancels that failed. The batch is
+    only confirmed cancelled by :func:`finish_cancel`, which checks every order at the
+    broker."""
     # Recorded before the first cancel, so a run that dies part way still leaves the
     # batch marked as cancelled and a retry sends nothing.
     journal.append("cancelling", now(), run_id=run_id, trade_session=trade_session.isoformat(),
@@ -427,6 +453,42 @@ def _cancel(
         cancelled=cancelled,
         errors=errors,
     )
+    return errors
+
+
+def finish_cancel(
+    journal: Journal,
+    broker: Broker,
+    run_id: str,
+    trade_session: date,
+    now: Callable[[], datetime],
+) -> list[str]:
+    """For a batch cancelled after a refusal: cancel any of its orders still open at the
+    broker and confirm that none is. Raises :class:`RunError` while any is open. Returns
+    the orders that filled before they were cancelled (reconciliation explains them)."""
+    still: list[str] = []
+    filled: list[str] = []
+    for intent in journal.intents(trade_session):
+        cid = intent["client_order_id"]
+        order = broker.order_by_client_id(cid)
+        if order is not None and order.is_open:
+            try:
+                broker.cancel(order.id)
+            except BrokerError as e:
+                raise RunError(
+                    f"{cid}: cancelling it failed again ({e}): look before trading"
+                ) from e
+            order = broker.order_by_client_id(cid)
+            if order is not None and order.is_open:
+                still.append(f"{cid} is {order.status}")
+        if order is not None and order.filled_qty:
+            filled.append(cid)
+    if still:
+        raise RunError(f"orders of the cancelled batch are still open ({'; '.join(still[:5])}): "
+                       "rerun once they have ended")  # fmt: skip
+    journal.append("cancel_confirmed", now(), run_id=run_id,
+                   trade_session=trade_session.isoformat(), filled=filled)  # fmt: skip
+    return filled
 
 
 def order_mismatch(order: BrokerOrder, intent: Event) -> str | None:

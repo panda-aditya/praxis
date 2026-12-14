@@ -57,7 +57,9 @@ def score_pending(
         text = store.section(accn, "mdna")
         sents = sentences(text) if text else []
         score = summarise(scorer.score(sents) if sents else [])
-        store.write_score(accn, "mdna", score, scorer.model, scorer.revision, utc_now())
+        store.write_score(
+            accn, "mdna", score, scorer.model, scorer.revision, utc_now(), scorer.device
+        )
         if progress:
             progress(i, len(pending))
     return len(pending)

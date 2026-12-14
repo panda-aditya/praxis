@@ -69,17 +69,23 @@ jobs:
           key: praxis-data-v2-${{ github.run_id }}
           restore-keys: praxis-data-v2-
 
+      # A restored store gets the last 21 days, plus the full lookback for any ticker
+      # whose stored history is short (a first download that stopped part way).
       - name: Ingest prices
+        id: prices
         run: |
-          if [ -f data/praxis.sqlite ]; then start=$(date -u -d '21 days ago' +%F); else start=$(date -u -d '430 days ago' +%F); fi
-          uv run python jobs/ingest_prices.py --start "$start" > ingest-prices.log
+          full=$(date -u -d '430 days ago' +%F)
+          if [ -f data/praxis.sqlite ]; then start=$(date -u -d '21 days ago' +%F); else start="$full"; fi
+          uv run python jobs/ingest_prices.py --start "$start" --min-history-start "$full" > ingest-prices.log
           tail -n 25 ingest-prices.log
 
       - name: Ingest filings (new companies, and new 10-Ks and 10-Qs from EDGAR's daily index)
         run: uv run python jobs/ingest_fundamentals.py --recent-days 20 | tail -n 5
 
+      # Saved only when the price download succeeded, so a partial store is never the
+      # starting point of a later run (a failed filings step still saves the prices).
       - name: Save the data store
-        if: always()
+        if: always() && steps.prices.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: data/praxis.sqlite

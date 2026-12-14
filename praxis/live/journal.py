@@ -49,6 +49,7 @@ KINDS = frozenset(
         "intents_recorded",
         "cancelling",
         "cancelled",
+        "cancel_confirmed",
         "discrepancies_accepted",
         "submitted",
         "submit_failed",
@@ -160,6 +161,13 @@ class Journal:
         completed = {e["run_id"] for e in events if e.kind == "intents_recorded"}
         found = [e for e in events if e.kind == "targets" and e["run_id"] in completed]
         return found[-1] if found else None
+
+    def batch_marker(self, trade_session: date) -> Event | None:
+        """The ``intents_recorded`` marker that closed the session's batch, if any."""
+        day = trade_session.isoformat()
+        found = [e for e in self.events()
+                 if e.kind == "intents_recorded" and e["trade_session"] == day]  # fmt: skip
+        return found[0] if found else None
 
     def batch_recorded(self, trade_session: date) -> bool:
         """Whether a run completed an intent batch for ``trade_session``, even an empty

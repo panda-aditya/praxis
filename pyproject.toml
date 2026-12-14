@@ -45,6 +45,16 @@ build-dir = "build/{wheel_tag}"
 # Rebuild the extension when the bindings or the build settings change.
 cache-keys = [{ file = "pyproject.toml" }, { file = "bindings/**" }]
 
+# Tone scoring runs on an NVIDIA GPU on Windows: PyPI's Windows torch is CPU-only, so torch
+# comes from PyTorch's CUDA 13.4 index there. Elsewhere (CI, the trade job) it stays PyPI's.
+[[tool.uv.index]]
+name = "pytorch-cu134"
+url = "https://download.pytorch.org/whl/cu134"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu134", marker = "sys_platform == 'win32'" }]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "--strict-config", "-ra"]

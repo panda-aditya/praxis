@@ -29,6 +29,7 @@ Probabilities = tuple[float, float, float]
 class Scorer(Protocol):
     model: str
     revision: str
+    device: str  # where scores are computed, e.g. "cpu" or "cuda:<GPU name>"
 
     def score(self, sentences: Sequence[str]) -> list[Probabilities]: ...
 
@@ -80,6 +81,9 @@ class FinBert:
             model, revision=revision, use_safetensors=True
         )
         self._net = net.to(device).eval()
+        self.device = (
+            f"cuda:{torch.cuda.get_device_name(device)}" if device.startswith("cuda") else device
+        )
         labels = {v.lower(): int(k) for k, v in net.config.id2label.items()}
         self._order = [labels["positive"], labels["negative"], labels["neutral"]]
 

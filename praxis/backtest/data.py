@@ -19,7 +19,15 @@ from praxis.backtest.pit import Fundamentals
 from praxis.fundamentals import CompanyFacts
 from praxis.sectors import SectorHistory
 from praxis.store.facts import FactStore
-from praxis.store.prices import Adjustment, Bar, CorporateAction, PriceStore, adjust
+from praxis.store.prices import (
+    Adjustment,
+    Bar,
+    CorporateAction,
+    PriceStore,
+    adjust,
+    effective,
+    version_at,
+)
 from praxis.timeutil import require_utc
 from praxis.universe import CikMap, Universe
 
@@ -35,6 +43,7 @@ class MemoryPrices:
         bars: Iterable[Bar],
         actions: Iterable[CorporateAction] = (),
         opening_prices: Mapping[str, Mapping[date, float]] | None = None,
+        earlier_versions: Iterable[tuple[Bar, datetime]] = (),
     ):
         by_symbol: dict[str, list[Bar]] = defaultdict(list)
         for b in bars:
@@ -47,6 +56,10 @@ class MemoryPrices:
             self._actions[a.symbol].append(a)
             self._actions_on[a.ex_date].append(a)
         self._opening = {s: dict(v) for s, v in (opening_prices or {}).items()}
+        # Versions of bars the source revised later, read by decisions made before then.
+        self._earlier: dict[str, list[tuple[Bar, datetime]]] = defaultdict(list)
+        for version, replaced_at in earlier_versions:
+            self._earlier[version.symbol].append((version, replaced_at))
 
     @classmethod
     def from_store(
@@ -55,13 +68,15 @@ class MemoryPrices:
         bars: list[Bar] = []
         actions: list[CorporateAction] = []
         opening: dict[str, dict[date, float]] = {}
+        earlier: list[tuple[Bar, datetime]] = []
         for s in symbols:
             bars += store.bars(s, start, end, FAR_FUTURE, "raw")
+            earlier += store.earlier_versions(s, start, end)
             actions += store.actions(s, FAR_FUTURE)
             prices = store.opening_prices(s, start, end)
             if prices:
                 opening[s] = prices
-        return cls(bars, actions, opening)
+        return cls(bars, actions, opening, earlier)
 
     def symbols(self) -> list[str]:
         return sorted(self._bars)
@@ -82,17 +97,26 @@ class MemoryPrices:
         i = bisect_left(days, session)
         return self._bars[symbol][i - 1] if i else None
 
-    def open_price(self, symbol: str, session: date) -> float | None:
+    def open_price(self, symbol: str, session: date, side: str | None = None) -> float | None:
         """What an opening order fills at: the opening-auction price where it is known,
-        otherwise the bar's open (its first trade). An auction price more than 5% from that
-        open is taken as bad data. Only the open is compared, never the day's high or low:
-        which price applies must not depend on trading after the open."""
+        otherwise the bar's open (its first trade). When the auction price is more than
+        5% from that open, which one is right is unresolved, so an order of ``side``
+        fills at the worse of the two for it (a buy at the higher, a sale at the lower):
+        a limit the auction would have missed is never filled at a better first trade.
+        Only the open is compared, never the day's high or low: which price applies must
+        not depend on trading after the open."""
         bar = self.bar(symbol, session)
         if bar is None:
             return None
         auction = self._opening.get(symbol, {}).get(session)
-        if auction is not None and abs(auction / bar.open - 1) <= AUCTION_TOLERANCE:
+        if auction is None:
+            return bar.open
+        if abs(auction / bar.open - 1) <= AUCTION_TOLERANCE:
             return auction
+        if side == "buy":
+            return max(auction, bar.open)
+        if side == "sell":
+            return min(auction, bar.open)
         return bar.open
 
     def actions_on(self, ex_date: date) -> list[CorporateAction]:
@@ -112,9 +136,13 @@ class MemoryPrices:
         days = self._sessions.get(symbol, [])
         lo, hi = bisect_left(days, start), bisect_right(days, end)
         raw = [b for b in self._bars.get(symbol, [])[lo:hi] if b.available_at <= as_of]
+        if symbol in self._earlier:
+            raw = version_at(raw, self._earlier[symbol], as_of)
         if adjustment == "raw" or not raw:
             return raw
-        known = [a for a in self._actions.get(symbol, []) if a.available_at <= as_of]
+        known = effective(
+            [a for a in self._actions.get(symbol, []) if a.available_at <= as_of], as_of
+        )
         if adjustment == "split":
             known = [a for a in known if a.kind == "split"]
 
