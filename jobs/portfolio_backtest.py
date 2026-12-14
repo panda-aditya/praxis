@@ -3,6 +3,10 @@
 Usage: python jobs/portfolio_backtest.py [--start 2017-01-01] [--end 2025-12-31]
                                          [--schedule monthly] [--db data/praxis.sqlite]
                                          [--weighting equal|trailing_ic] [--out PATH]
+                                         [--json PATH]
+
+The same figures are written as data next to the report (``--json``, by default
+``reports/portfolio.json``), for the site.
 
 Needs prices (jobs/ingest_prices.py) and fundamentals (jobs/ingest_fundamentals.py). The
 run is recorded in the trial registry before its deflated Sharpe is computed, so the
@@ -12,6 +16,7 @@ count of configurations tried always includes it.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from datetime import date, timedelta
@@ -24,7 +29,13 @@ from praxis.backtest.data import load_fundamentals, load_market  # noqa: E402
 from praxis.backtest.engine import Config, run  # noqa: E402
 from praxis.evaluation.trials import Registry  # noqa: E402
 from praxis.evaluation.version import code_version  # noqa: E402
-from praxis.portfolio.report import attribution, performance, render, windows  # noqa: E402
+from praxis.portfolio.report import (  # noqa: E402
+    attribution,
+    performance,
+    render,
+    summary,
+    windows,
+)
 from praxis.portfolio.strategy import FactorPortfolio  # noqa: E402
 from praxis.store.facts import FactStore  # noqa: E402
 from praxis.store.prices import PriceStore  # noqa: E402
@@ -39,6 +50,7 @@ def main() -> None:
     ap.add_argument("--end", type=date.fromisoformat, default=date(2025, 12, 31))
     ap.add_argument("--schedule", choices=["daily", "weekly", "monthly"], default="monthly")
     ap.add_argument("--out", type=Path, default=REPO / "reports" / "portfolio.md")
+    ap.add_argument("--json", type=Path, default=None, help="default: --out with .json")
     ap.add_argument("--weighting", choices=["equal", "trailing_ic"], default="equal")
     ap.add_argument(
         "--split",
@@ -85,16 +97,15 @@ def main() -> None:
     perf = performance(result, registry.distinct_configs(), registry.sharpe_variance())
     attr, periods = attribution(strategy.decisions, market, universe)
     args.out.parent.mkdir(parents=True, exist_ok=True)
+    wins = windows(result, [(args.start, args.split - timedelta(days=1)), (args.split, args.end)])
     args.out.write_text(
-        render(
-            strategy.name,
-            perf,
-            attr,
-            periods,
-            strategy.decisions,
-            windows(result, [(args.start, args.split - timedelta(days=1)), (args.split, args.end)]),
-        ),
-        encoding="utf-8",
+        render(strategy.name, perf, attr, periods, strategy.decisions, wins), encoding="utf-8"
+    )
+    data = summary(strategy.name, perf, attr, periods, strategy.decisions, wins, result)
+    data["trial_config"] = trial_config
+    data["code_version"] = version
+    (args.json or args.out.with_suffix(".json")).write_text(
+        json.dumps(data, indent=1, sort_keys=True) + "\n", encoding="utf-8"
     )
     print(
         f"wrote {args.out}: Sharpe {perf.sharpe:.2f}, deflated {perf.deflated_sharpe:.3f}, "

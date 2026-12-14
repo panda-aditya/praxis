@@ -1,44 +1,91 @@
 # Praxis
 
-A systematic trading research platform, in development. The point-in-time data layer, the backtester, the factor library, the evaluation harness, portfolio construction and the pre-trade risk bindings are built and tested. No results are published yet, and nothing has traded.
+A systematic trading research platform for S&P 500 stocks: point-in-time data, a backtester that can't see the future, factor research scored against every configuration tried, and a market-neutral portfolio traded every session on an Alpaca **paper** account, with every order checked by [Fulcrum](https://github.com/panda-aditya/fulcrum)'s C++ risk engine first.
 
-## What exists so far
+The report is at [praxis.adityapanda.dev](https://praxis.adityapanda.dev/). It shows the live paper record from its first session, never reset, beside the backtest.
 
-- **Point-in-time data.** S&P 500 membership since 2010; daily prices stored raw with splits and dividends, adjusted as of each decision date; SEC XBRL fundamentals usable only from the first close after EDGAR accepted the filing; sectors from each filing's own SIC code. A guard raises if anything reads data from after the decision time.
-- **Backtester.** Daily and event-driven: limit-on-open orders at a protection price, costs, short borrow, corporate actions, ticker changes and delistings, with a pinned result hash for reproducibility.
-- **Factors.** Momentum, short-term reversal, earnings yield, book-to-price, gross profitability, accruals, leverage and low volatility, sector-neutralised, with IC and quantile-spread research.
-- **Evaluation.** Walk-forward and purged k-fold splits with an embargo, the deflated Sharpe ratio, the probability of backtest overfitting, and an append-only, hash-chained registry of every configuration tried.
-- **Portfolio construction.** A Ledoit-Wolf shrinkage risk model and a dollar-, beta- and sector-neutral optimiser with position and leverage caps and a turnover cost, plus factor and sector attribution.
-- **Pre-trade risk.** [Fulcrum](https://github.com/panda-aditya/fulcrum)'s C++ risk engine, built into Praxis through pybind11. Every order is checked as a limit order at the protection price that is then sent to the broker, and dollars and shares become Fulcrum's integer ticks in one audited module (`praxis/risk.py`).
-- **Filing text.** The MD&A and Risk Factors of every member's 10-K and 10-Q, scored sentence by sentence with FinBERT on CPU. Features (MD&A tone, its change since the company's previous filing of the same form, and how much Risk Factors changed) are usable only from the first close after EDGAR accepted the filing.
-- **Order-book replay.** Fulcrum's order book, matching engine and LOBSTER replay, driven one message at a time from Python. A strategy's own orders hold a virtual place in the queue under a written rule (cancels ahead move them up, executions fill the queue ahead first), so they never change the historical book: the replay gives Fulcrum's own hash with or without them.
-- **Crypto order-book recorder.** Records Kraken's order-by-order book and trades for BTC/USD and ETH/USD to hourly files, checking Kraken's checksum after every message and marking every gap (`praxis/crypto/`, run as a service from `deploy/recorder/`).
-- **Live paper trading (not yet switched on).** A daily job (`praxis/live/`, `.github/workflows/trade.yml`) that sizes the portfolio at the close, sends limit-on-open orders to an Alpaca **paper** account and checks the next day's fills against them. Every order is recorded in an append-only, hash-chained journal and pushed before it is sent, with deterministic order ids so a retry never sends an order twice. A failure, or a position the journal cannot explain, stops trading until a person looks.
+Paper trading and historical simulation only. No real money is traded, and nothing here is a claim of alpha.
 
-## What it will do
+## Results so far
 
-- **Track 1, daily equities.** Research factor and filing-text signals on S&P 500 stocks using point-in-time membership, prices and fundamentals. Evaluate them with walk-forward splits, a log of every configuration tried, and the deflated Sharpe ratio. Trade a market-neutral long-short portfolio every day on an Alpaca **paper** account, with every order passing [Fulcrum](https://github.com/panda-aditya/fulcrum)'s pre-trade risk checks first.
-- **Track 2, market making.** Predict short-horizon mid-price moves from LOBSTER order-book data, and simulate a market-making strategy inside Fulcrum's matching engine.
+**Live paper trading** started with the 14 December 2026 open: an equal-weight composite of eight factors, optimised into a dollar-, beta- and sector-neutral book of about 90 names. Its record is on the report and in [`journal/live.jsonl`](journal/live.jsonl).
 
-No real money is traded, and nothing here is a claim of alpha. Results will be reported as they come out, including losses.
+**Backtest**, 2017 to 2025, net of trading costs and short borrow ([`reports/portfolio.md`](reports/portfolio.md)):
+
+| | |
+|---|---|
+| Annual return | +0.87% |
+| Annual volatility | 3.88% |
+| Sharpe ratio | 0.23 |
+| Worst drawdown | −8.74% |
+| Annual turnover | 4.2× |
+| Configurations tried | 10 |
+| Deflated Sharpe ratio | 0.305 |
+
+A deflated Sharpe ratio below 0.95 means the result can't be told apart from the best of ten tries by luck, and this one can't. It is traded anyway, to test the machinery end to end and to measure the gap between the backtest and real fills. A variant that weighted the factors by their trailing information coefficient failed both tests set for it before it ran (Sharpe 0.15 over the same years), and was not adopted.
+
+**Factors**, month ends 2017 to 2025 ([`reports/factors.md`](reports/factors.md)): only gross profitability's rank IC is significant (+0.019, t = 2.15). Book-to-price was negative at every horizon over this period, and momentum showed nothing at one month.
+
+## How it works
+
+- **Point-in-time data.** S&P 500 membership since 2010 from dated additions and removals; daily prices stored raw, with splits, dividends and spin-offs applied as of each decision date; SEC XBRL fundamentals usable only from the first close after EDGAR accepted the filing; sectors from each filing's own SIC code. Every stored row carries the time it became available, and a guard raises if anything reads a later one.
+- **Backtester.** Limit-on-open orders filled at the opening-auction price when it is inside the limit, trading costs, short borrow, corporate actions, ticker changes and delistings. A pinned hash of each result checks that the same inputs give the same output.
+- **Factors.** Momentum, short-term reversal, earnings yield, book-to-price, gross profitability, accruals, leverage and low volatility: winsorised, ranked and neutralised within sectors, with IC, decay and quantile-spread research.
+- **Evaluation.** Walk-forward and purged k-fold splits with an embargo, the deflated Sharpe ratio and the probability of backtest overfitting. Every configuration run is written to an append-only, hash-chained registry ([`registry/trials.jsonl`](registry/trials.jsonl)) before its result is used; a correction is a new row that refers to the old one.
+- **Portfolio construction.** A Ledoit-Wolf shrinkage risk model and an optimiser that keeps the book dollar-, beta- and sector-neutral, with position and leverage caps and a cost for trading, plus factor and sector attribution of every holding period.
+- **Pre-trade risk.** Fulcrum's risk engine, built into Praxis with pybind11. Every order is checked as a limit at the protection price that is then sent to the broker. Dollars and shares become Fulcrum's integer ticks in one audited module ([`praxis/risk.py`](praxis/risk.py)) and nowhere else.
+- **Live trading.** A scheduled job ([`.github/workflows/trade.yml`](.github/workflows/trade.yml), [`praxis/live/`](praxis/live/)) runs after each session's close. It reconciles the previous session's fills against the journal, sizes the book in whole shares, checks every order, records it in the journal and pushes the journal before sending anything. Order ids are deterministic, so a retry after a crash finds an order already sent instead of sending it again. A failure, or a position the journal can't explain, stops trading until a person looks.
+- **Report.** A static site ([`site/`](site/)) rebuilt after every trading run from the journal, the paper account's daily equity, the backtest and the registry ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)).
+
+Also in the repository, for work after the first release:
+
+- **Filing text.** The MD&A and Risk Factors of every member's 10-K and 10-Q, scored sentence by sentence with FinBERT on CPU; tone, its change since the previous filing, and how much Risk Factors changed, each usable from the first close after acceptance.
+- **Order-book replay.** Fulcrum's order book, matching engine and LOBSTER replay, driven from Python, with a strategy's own orders holding a virtual place in the queue so they never change the historical book.
+- **Crypto order-book recorder.** Kraken's order-by-order book and trades for BTC/USD and ETH/USD, recorded to hourly files with Kraken's checksum checked after every message and every gap marked ([`praxis/crypto/`](praxis/crypto/), [`deploy/recorder/`](deploy/recorder/)).
+
+## Running it
+
+Every job is in [`jobs/`](jobs/) and documents its own options. The usual order:
+
+```
+uv run python jobs/ingest_prices.py            # prices and corporate actions (Alpaca paper keys)
+uv run python jobs/ingest_auctions.py          # opening-auction prices
+uv run python jobs/ingest_fundamentals.py      # SEC filings and XBRL facts
+uv run python jobs/factor_report.py            # reports/factors.md
+uv run python jobs/portfolio_backtest.py       # reports/portfolio.md and .json
+uv run python jobs/export_live.py              # reports/live.json, for the site
+cd site && npm ci && npm run build             # the report, in site/out
+```
+
+The data store (`data/praxis.sqlite`) is built locally and never committed. Keys go in a local `.env` (`APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`, and `SEC_USER_AGENT` with a name and contact address for EDGAR) and, for the scheduled jobs, in GitHub Actions secrets.
 
 ## Data sources
 
 - **S&P 500 membership** (`praxis/data/`), rebuilt from 2010 onward from dated additions, removals and ticker renames. It combines Wikipedia's [List of S&P 500 companies](https://en.wikipedia.org/wiki/List_of_S%26P_500_companies) and [Historical components of the S&P 500](https://en.wikipedia.org/wiki/Historical_components_of_the_S%26P_500) (CC BY-SA 4.0) with the constituent snapshots in [fja05680/sp500](https://github.com/fja05680/sp500) (MIT). [`SP500_SOURCES.md`](praxis/data/SP500_SOURCES.md) describes the method, the corrections and how well the two sources agree. `jobs/build_sp500_universe.py` regenerates the files.
 - **Fundamentals**: company filings and XBRL facts from [SEC EDGAR](https://www.sec.gov/edgar), mapped to index members by `jobs/build_sp500_ciks.py` (`praxis/data/sp500_cik.csv`). The parsing rules are adapted from [Lumina](https://github.com/panda-aditya/lumina-engine) (MIT).
 - **Sectors**: the Fama-French 12-industry SIC definitions from [Kenneth French's data library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html).
-- **Prices and corporate actions**: [Alpaca](https://alpaca.markets/) market data, from January 2016.
-- **Sentence tone**: [FinBERT](https://huggingface.co/ProsusAI/finbert) by Prosus AI (Araci, 2019), CC BY-NC-SA 4.0, downloaded at run time and not redistributed. Install it with `uv sync --group text`.
+- **Prices, corporate actions and opening auctions**: [Alpaca](https://alpaca.markets/) market data, from January 2016. With a year of history needed for the factors, backtests start in 2017.
+- **Sentence tone**: [FinBERT](https://huggingface.co/ProsusAI/finbert) by Prosus (Araci, 2019), CC BY-NC-SA 4.0, downloaded at run time and not redistributed. Install it with `uv sync --group text`.
 - **Trading calendar**: NYSE sessions, holidays and early closes from [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars).
+
+## Limits
+
+- Free data only. Prices start in 2016, so the backtest covers nine years and one rate cycle.
+- The backtest fills an order at the opening-auction price when that price is inside the order's limit. Alpaca's paper account simulates its fills too, so neither tests a real place in the queue or market impact.
+- A short sale whose opening price gaps past its 5% band can't be capped by a limit-on-open order; the worst-case exposure check documents this.
+- When Alpaca revises a past daily bar, every version is kept, but a backtest reads the latest.
 
 ## Development
 
-Requires Python 3.12, [uv](https://docs.astral.sh/uv/) and a C++20 compiler (MSVC on Windows, GCC or Clang elsewhere); `uv sync` builds the risk-engine extension.
+Requires Python 3.12, [uv](https://docs.astral.sh/uv/), a C++20 compiler (MSVC on Windows, GCC or Clang elsewhere; `uv sync` builds the risk-engine extension) and, for the report, Node 24.
 
 ```
 uv sync
 uv run ruff check . && uv run ruff format --check . && uv run mypy praxis tests jobs && uv run pytest -q
+cd site && npm ci && npm run lint && npm test && npm run build && npm run check-links && npm run smoke
 ```
+
+CI runs the Python gate on Ubuntu and Windows, and checks that the trial registry and the live journal were only ever appended to.
 
 ## Licence
 

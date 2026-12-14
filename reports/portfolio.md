@@ -13,8 +13,8 @@ Net of trading costs and borrow. Paper simulation, not real money.
 | trading costs | $1,914 |
 | borrow costs | $2,186 |
 | configurations tried (trial registry) | 10 |
-| Sharpe the best of them would show by luck (daily) | 0.0250 |
-| deflated Sharpe | 0.303 |
+| Sharpe the best of them would show by luck (daily) | 0.0249 |
+| deflated Sharpe | 0.305 |
 
 ## By period
 

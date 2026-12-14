@@ -18,10 +18,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal, Protocol
 
+from praxis.calendar import NEW_YORK
 from praxis.config import AlpacaKeys
 from praxis.timeutil import from_iso
 
@@ -230,6 +231,23 @@ class AlpacaPaperBroker:
 
     def positions(self) -> list[Position]:
         return [parse_position(r) for r in self._call("GET", "/v2/positions") or []]
+
+    def daily_equity(self, start: date) -> list[tuple[date, Decimal]]:
+        """The account's equity at each session's close from ``start``, as Alpaca's
+        portfolio history reports it (one point per session, stamped at midnight New
+        York)."""
+        r = self._call(
+            "GET",
+            "/v2/account/portfolio/history",
+            {"timeframe": "1D", "start": start.isoformat(), "intraday_reporting": "market_hours"},
+        )
+        out: list[tuple[date, Decimal]] = []
+        for ts, eq in zip(r.get("timestamp") or [], r.get("equity") or [], strict=True):
+            if eq is None:
+                continue
+            day = datetime.fromtimestamp(ts, UTC).astimezone(NEW_YORK).date()
+            out.append((day, Decimal(str(eq))))
+        return out
 
     def orders(self, *, after: datetime | None = None, status: str = "all") -> list[BrokerOrder]:
         """Every order submitted after ``after`` (or ever), newest first, 500 at a time.

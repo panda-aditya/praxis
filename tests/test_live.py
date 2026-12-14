@@ -896,3 +896,28 @@ def test_the_worst_case_values_orders_at_their_limits() -> None:
     with pytest.raises(RunError, match="worst-case gross"):
         check_worst_case([], planned, checked, closes, Decimal(10_400), 1.0, Decimal(10**6))
     check_worst_case([], planned, checked, closes, Decimal(10_500), 1.0, Decimal(10**6))
+
+
+def test_the_live_record_starts_at_the_first_session_sent_and_is_never_reset(
+    journal: Journal,
+) -> None:
+    from praxis.live.record import live_record
+
+    broker = FakeBroker()
+    go(broker, journal, FakeSource(WEIGHTS, CLOSES))
+    broker.auction({client_order_id(TUESDAY, "AAA", "buy"): (12, "100.00")})
+    go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=TUESDAY_EVENING)
+    equity = [
+        (date(2026, 12, 11), Decimal(100_000)),
+        (MONDAY, Decimal(100_000)),
+        (TUESDAY, Decimal(100_500)),
+    ]
+    record = live_record(journal.events(), equity, [{"date": "2026-12-15", "change": "x"}])
+    assert record["start"] == TUESDAY.isoformat()
+    # The base is the close before the first session; nothing earlier is shown.
+    assert [p["session"] for p in record["equity"]] == [MONDAY.isoformat(), TUESDAY.isoformat()]
+    assert record["return"] == pytest.approx(0.005)
+    first = record["sessions"][0]
+    assert (first["trade_session"], first["sent"], first["reconciled"]) == ("2026-12-15", 4, True)
+    assert first["filled_symbols"] == 4
+    assert record["paper"] is True

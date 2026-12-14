@@ -3,6 +3,7 @@ against every configuration tried, exposures and return attribution."""
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import math
 import statistics
@@ -226,3 +227,55 @@ def render(
             total = sum(last.factor_weights.values())
             lines += [f"| {k} | {v / total:.3f} |" for k, v in last.factor_weights.items()]
     return "\n".join(lines) + "\n"
+
+
+def summary(
+    name: str,
+    perf: Performance,
+    attr: Attribution,
+    periods: int,
+    decisions: list[Decision],
+    wins: list[Window],
+    result: Result,
+) -> dict[str, object]:
+    """The report's figures as data, for the site: the same numbers :func:`render` prints,
+    plus the daily equity, long and short book, turnover and costs."""
+    held = [d for d in decisions if d.weights]
+    expo: dict[str, object] | None = None
+    if held:
+        last = held[-1]
+        e = exposures(last.weights, last.scores, last.sectors, last.betas)
+        expo = {
+            "session": last.session.isoformat(),
+            "gross": e.gross,
+            "net": e.net,
+            "beta": e.beta,
+            "factors": e.factors,
+            "sectors": e.sectors,
+            "names": len(last.weights),
+        }
+    return {
+        "strategy": name,
+        "performance": dataclasses.asdict(perf),
+        "windows": [dataclasses.asdict(w) for w in wins],
+        "attribution": {
+            "periods": periods,
+            "total": attr.total,
+            "market": attr.market,
+            "factors": dict(sorted(attr.factors.items())),
+            "specific": attr.specific,
+            "sectors": dict(sorted(attr.sectors.items())),
+        },
+        "exposures": expo,
+        "days": [
+            {
+                "session": d.session.isoformat(),
+                "equity": round(d.equity, 2),
+                "long": round(d.long_value, 2),
+                "short": round(d.short_value, 2),
+                "traded": round(d.traded_notional, 2),
+                "costs": round(d.trading_costs + d.borrow_costs, 2),
+            }
+            for d in result.days
+        ],
+    }
