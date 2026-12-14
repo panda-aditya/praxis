@@ -1,4 +1,4 @@
-"""The Kraken level 3 book, request signing and the recorder (praxis.crypto)."""
+"""The Binance price-level book, the recorder and the recording checker (praxis.crypto)."""
 
 from __future__ import annotations
 
@@ -13,184 +13,154 @@ from typing import Any
 
 import pytest
 
-from praxis.crypto import kraken
-from praxis.crypto.l3book import ChecksumMismatch, L3Book, apply_message, digits
-from praxis.crypto.recorder import HourlyWriter, read_rows, run_stream
-
-# Kraken's worked example (docs.kraken.com, "L3 checksum v2"): BTC/USD, expected 1063832831.
-EXAMPLE_BIDS = [
-    ("44939.4", "0.88968699"), ("44939.4", "0.45210000"), ("44939.4", "0.10000000"),
-    ("44939.4", "0.14296323"), ("44939.4", "0.25000000"), ("44939.4", "0.10292988"),
-    ("44939.4", "0.33880000"), ("44939.4", "1.28140860"), ("44937.1", "0.03346877"),
-    ("44934.7", "0.35630000"), ("44930.2", "0.22734299"), ("44930.2", "0.01000000"),
-    ("44930.2", "0.05550000"), ("44930.2", "0.70000000"), ("44930.2", "0.15000000"),
-    ("44928.0", "0.00105240"), ("44919.6", "0.33870000"), ("44919.5", "0.07610000"),
-    ("44912.0", "0.35630000"), ("44909.7", "0.06690000"), ("44901.9", "0.00088982"),
-]  # fmt: skip
-EXAMPLE_ASKS = [
-    ("44939.5", "4.52308393"), ("44939.5", "0.00111261"), ("44939.5", "0.00100000"),
-    ("44939.5", "0.01000000"), ("44950.0", "0.10334926"), ("44953.0", "0.00064537"),
-    ("44955.0", "0.00250000"), ("44959.6", "0.35630000"), ("44959.6", "0.35630000"),
-    ("44960.1", "0.00338072"), ("44960.2", "0.88967575"), ("44967.0", "3.14392283"),
-    ("44978.5", "0.06778960"), ("44979.2", "0.35630000"),
-]  # fmt: skip
+from praxis.crypto import binance
+from praxis.crypto.check import check
+from praxis.crypto.l2book import Gap, L2Book
+from praxis.crypto.recorder import HourlyWriter, Writers, read_rows, run_feed
 
 
-def orders(rows: list[tuple[str, str]], prefix: str) -> list[dict[str, Any]]:
-    return [
-        {"order_id": f"{prefix}{i}", "limit_price": Decimal(p), "order_qty": Decimal(q)}
-        for i, (p, q) in enumerate(rows)
-    ]
+def depth(
+    U: int,
+    u: int,
+    bids: list[list[str]] | None = None,
+    asks: list[list[str]] | None = None,
+    symbol: str = "BTCUSDT",
+) -> dict[str, Any]:
+    return {"e": "depthUpdate", "E": 0, "s": symbol, "U": U, "u": u,
+            "b": bids or [], "a": asks or []}  # fmt: skip
 
 
-def example_book(depth: int = 100) -> L3Book:
-    book = L3Book("BTC/USD", depth)
-    book.snapshot({"bids": orders(EXAMPLE_BIDS, "B"), "asks": orders(EXAMPLE_ASKS, "A")})
-    return book
-
-
-def test_checksum_matches_krakens_worked_example() -> None:
-    assert example_book().checksum() == 1063832831
-    assert digits(Decimal("0.00100000")) == "100000"
-    assert digits(Decimal("44928.0")) == "449280"
-
-
-def test_parsing_keeps_trailing_zeros() -> None:
-    entry = json.loads('{"limit_price": 44928.0, "order_qty": 0.45210000}', parse_float=Decimal)
-    assert digits(entry["limit_price"]) + digits(entry["order_qty"]) == "44928045210000"
-
-
-def test_updates_add_modify_delete_and_amend() -> None:
-    book = example_book()
-    book.update(
-        {
-            "bids": [
-                {"event": "modify", "order_id": "B0", "limit_price": "44939.4", "order_qty": "0.5"},
-                {"event": "delete", "order_id": "B8", "limit_price": "44937.1", "order_qty": "0"},
-                {"event": "add", "order_id": "N1", "limit_price": "44939.4", "order_qty": "1"},
-                # A price amend: delete at the old price, add at the new, same id.
-                {"event": "delete", "order_id": "B9", "limit_price": "44934.7", "order_qty": "0"},
-                {"event": "add", "order_id": "B9", "limit_price": "44939.9", "order_qty": "0.3"},
-            ]
-        }
-    )
-    levels = dict(book.levels("bids"))
-    best = levels[Decimal("44939.4")]
-    assert best[0] == ("B0", Decimal("0.5"))  # modified in place, kept its queue spot
-    assert best[-1] == ("N1", Decimal(1))  # added at the back
-    assert Decimal("44937.1") not in levels  # the emptied level is gone
-    assert Decimal("44934.7") not in levels
-    assert book.levels("bids")[0] == (Decimal("44939.9"), [("B9", Decimal("0.3"))])
-    with pytest.raises(ValueError, match="unknown level3 event"):
-        book.update({"asks": [{"event": "trade", "order_id": "x"}]})
-
-
-def test_book_is_cut_to_the_subscribed_depth() -> None:
-    book = example_book(depth=3)
-    assert [p for p, _ in book.levels("bids")] == [
-        Decimal("44939.4"), Decimal("44937.1"), Decimal("44934.7")
-    ]  # fmt: skip
-    assert len(book.levels("asks")) == 3
-    # An order below the depth is dropped; a later delete of it is harmless.
-    book.update({"bids": [{"event": "delete", "order_id": "B20"}]})
-
-
-def test_apply_message_checks_every_checksum() -> None:
-    books = {"BTC/USD": L3Book("BTC/USD", 100)}
-    snapshot = {
-        "channel": "level3",
-        "type": "snapshot",
-        "data": [
-            {
-                "symbol": "BTC/USD",
-                "checksum": 1063832831,
-                "bids": orders(EXAMPLE_BIDS, "B"),
-                "asks": orders(EXAMPLE_ASKS, "A"),
-            }
-        ],
+def snapshot(last: int) -> dict[str, Any]:
+    return {
+        "lastUpdateId": last,
+        "bids": [["100.00", "1.0"], ["99.00", "2.0"]],
+        "asks": [["101.00", "1.5"], ["102.00", "3.0"]],
     }
-    assert apply_message(books, snapshot) == 1
-    update = {
-        "channel": "level3",
-        "type": "update",
-        "data": [{"symbol": "BTC/USD", "checksum": 1063832831, "bids": [], "asks": []}],
-    }
-    assert apply_message(books, update) == 1
-    update["data"][0]["checksum"] = 1  # type: ignore[index]
-    with pytest.raises(ChecksumMismatch):
-        apply_message(books, update)
-    assert apply_message(books, {"channel": "heartbeat"}) == 0
 
 
-def test_signature_matches_krakens_example() -> None:
-    # docs.kraken.com, "Spot REST authentication", examples table.
-    secret = (
-        "kQH5HW/8p1uGOVjbgWA7FunAmGO8lsSUXNsu3eow76sz84Q18fWxnyRzBHCd3pd5nE9qa99HAZtuZuj6F1huXg=="
-    )
-    data = "nonce=1616492376594&ordertype=limit&pair=XBTUSD&price=37500&type=buy&volume=1.25"
-    assert kraken.sign("/0/private/AddOrder", "1616492376594", data, secret) == (
-        "4/dpxb3iT4tp/ZCVEwSnEsLxx0bqyhLpdfOpc6fn7OR8+UClSV5n9E6aSS8MPtnRfp32bAb0nmbRn6H8ndwLUQ=="
+def test_stream_names_and_url() -> None:
+    assert binance.stream_names(["BTCUSDT"]) == ["btcusdt@depth@100ms", "btcusdt@trade"]
+    assert binance.combined_url(["BTCUSDT", "ETHUSDT"]) == (
+        "wss://data-stream.binance.vision/stream?streams="
+        "btcusdt@depth@100ms/btcusdt@trade/ethusdt@depth@100ms/ethusdt@trade"
     )
 
 
-def test_writer_rotates_each_hour_and_appends(tmp_path: Path) -> None:
+def test_the_book_syncs_from_a_snapshot_as_binance_documents() -> None:
+    book = L2Book("BTCUSDT")
+    book.on_event(depth(100, 105, bids=[["100.00", "9"]]))  # before the snapshot: dropped
+    book.on_event(depth(106, 110, bids=[["100.00", "0"]], asks=[["101.00", "0.5"]]))
+    assert not book.synced
+    assert book.load_snapshot(snapshot(107))  # 107 falls inside 106..110: applies
+    assert book.update_id == 110
+    assert Decimal("100") not in book.bids  # a zero quantity removes the level
+    assert book.asks[Decimal("101")] == Decimal("0.5")
+    assert book.best() == (Decimal("99"), Decimal("101"))
+    book.on_event(depth(108, 110))  # already applied: ignored
+    book.on_event(depth(111, 112, bids=[["100.50", "1"]]))
+    assert book.best() == (Decimal("100.5"), Decimal("101"))
+    assert not book.crossed()
+
+
+def test_a_snapshot_older_than_the_buffer_is_refused() -> None:
+    book = L2Book("BTCUSDT")
+    book.on_event(depth(200, 205))
+    assert not book.load_snapshot(snapshot(150))
+    assert not book.synced
+    assert len(book.buffer) == 1  # kept for the next snapshot
+
+
+def test_a_missed_update_resets_the_book_and_keeps_the_newer_event() -> None:
+    book = L2Book("BTCUSDT")
+    assert book.load_snapshot(snapshot(10))
+    book.on_event(depth(11, 12))
+    with pytest.raises(Gap, match="next update 13 expected, event starts at 15"):
+        book.on_event(depth(15, 16))
+    assert not book.synced
+    assert [e["U"] for e in book.buffer] == [15]
+    # A buffer that does not join the snapshot is a gap too, and is kept from there on.
+    book.reset()
+    for e in (depth(20, 21), depth(25, 26)):
+        book.on_event(e)
+    with pytest.raises(Gap):
+        book.load_snapshot(snapshot(20))
+    assert [e["U"] for e in book.buffer] == [25]
+
+
+def test_a_crossed_book_is_detected() -> None:
+    book = L2Book("BTCUSDT")
+    book.load_snapshot(snapshot(1))
+    book.on_event(depth(2, 2, bids=[["101.00", "1"]]))
+    assert book.crossed()
+
+
+def test_writer_rotates_each_hour_and_each_run_has_its_own_files(tmp_path: Path) -> None:
     hour = 3_600 * 10**9
     t0 = int(dt.datetime(2026, 12, 14, 8, 40, tzinfo=dt.UTC).timestamp()) * 10**9
-    w = HourlyWriter(tmp_path, "trade")
+    w = HourlyWriter(tmp_path, "trade", start_ns=1)
     w.write(t0, '{"a": 1}')
     w.write(t0 + hour, '{"b": 2}')
     w.close()
-    again = HourlyWriter(tmp_path, "trade")  # a restart in the same hour appends
+    again = HourlyWriter(tmp_path, "trade", start_ns=2)  # a restart in the same hour
     again.write(t0 + 1, '{"c": 3}')
     again.close()
     first, second = w.path_for(t0), w.path_for(t0 + hour)
-    assert first.parts[-3:] == ("trade", "2026-12-14", "08.tsv.gz")
-    assert second.name == "09.tsv.gz"
-    assert read_rows(first) == [(t0, '{"a": 1}'), (t0 + 1, '{"c": 3}')]
+    assert first.parts[-3:] == ("trade", "2026-12-14", "08.1.tsv.gz")
+    assert second.name == "09.1.tsv.gz"
+    assert read_rows(first) == [(t0, '{"a": 1}')]
     assert read_rows(second) == [(t0 + hour, '{"b": 2}')]
+    assert read_rows(again.path_for(t0)) == [(t0 + 1, '{"c": 3}')]
+
+
+def test_a_file_cut_off_by_a_crash_is_read_to_its_last_full_row(tmp_path: Path) -> None:
+    w = HourlyWriter(tmp_path, "depth", start_ns=1)
+    t0 = 1_800_000_000 * 10**9
+    for i in range(3):
+        w.write(t0 + i, f'{{"row": {i}}}')
+    w.flush()  # what reached the disk before the crash
+    w.write(t0 + 3, '{"row": 3, "lost": true}')
+    path = w.path_for(t0)
+    data = path.read_bytes()
+    path.write_bytes(data[: len(data) - 3])  # cut, as a power failure would leave it
+    assert [text for _, text in read_rows(path)] == ['{"row": 0}', '{"row": 1}', '{"row": 2}']
 
 
 # --- The recording loop, against a fake exchange -----------------------------------------
 
 
 class FakeSocket:
-    def __init__(self, script: list[str]) -> None:
+    def __init__(self, script: list[dict[str, Any]]) -> None:
         self.script = list(script)
-        self.sent: list[str] = []
 
     async def send(self, message: str) -> None:
-        self.sent.append(message)
+        raise AssertionError("the combined stream needs no subscribe message")
 
     async def recv(self) -> str:
+        await asyncio.sleep(0)  # let snapshot fetches run between messages
         if not self.script:
             await asyncio.sleep(3600)  # goes quiet
-        return self.script.pop(0)
+        data = self.script.pop(0)
+        stream = "btcusdt@trade" if data["e"] == "trade" else "btcusdt@depth@100ms"
+        return json.dumps({"stream": stream, "data": data})
 
 
-def snapshot_message(checksum: int) -> str:
-    """The example book as Kraken would send it: numbers with all their digits."""
-
-    def side(rows: list[tuple[str, str]], prefix: str) -> str:
-        return ",".join(
-            f'{{"order_id":"{prefix}{i}","limit_price":{p},"order_qty":{q}}}'
-            for i, (p, q) in enumerate(rows)
-        )
-
-    entry = (
-        f'{{"symbol":"BTC/USD","checksum":{checksum},'
-        f'"bids":[{side(EXAMPLE_BIDS, "B")}],"asks":[{side(EXAMPLE_ASKS, "A")}]}}'
-    )
-    return f'{{"channel":"level3","type":"snapshot","data":[{entry}]}}'
+def trade(t: int) -> dict[str, Any]:
+    return {"e": "trade", "E": 0, "s": "BTCUSDT", "t": t, "p": "100.5", "q": "0.1",
+            "T": 0, "m": True, "M": True}  # fmt: skip
 
 
-def test_a_bad_checksum_resubscribes_and_gaps_are_marked(tmp_path: Path) -> None:
-    result = {"channel": "level3", "symbol": "BTC/USD"}
-    ack = json.dumps({"method": "subscribe", "success": True, "result": result})
+def test_the_recorder_resyncs_after_a_gap_and_the_check_rebuilds_it(tmp_path: Path) -> None:
     sessions = [
-        FakeSocket([ack, '{"channel":"heartbeat"}', snapshot_message(1063832831)]),
-        FakeSocket([ack, snapshot_message(42)]),  # a checksum Kraken would not send
-        FakeSocket([ack, snapshot_message(1063832831)]),
-    ]
+        FakeSocket([
+            depth(100, 105), trade(7), depth(106, 110, asks=[["101.00", "0.5"]]),
+            trade(8), trade(10),  # trade 9 never arrived
+            depth(111, 112), depth(115, 116),  # 113..114 were lost
+            depth(117, 118, bids=[["99.50", "4"]]),
+        ]),
+        FakeSocket([depth(300, 301)]),
+    ]  # fmt: skip
+    snapshots = iter([105, 116, 300])
+    fetched: list[str] = []
     used: list[FakeSocket] = []
 
     @contextlib.asynccontextmanager
@@ -198,31 +168,69 @@ def test_a_bad_checksum_resubscribes_and_gaps_are_marked(tmp_path: Path) -> None
         used.append(sessions[len(used)])
         yield used[-1]
 
+    async def fetch(symbol: str) -> str:
+        fetched.append(symbol)
+        return json.dumps(snapshot(next(snapshots)))
+
     stop = asyncio.Event()
-    tokens = iter(range(100))
 
     async def no_sleep(_: float) -> None:
         if len(used) == len(sessions):
             stop.set()
 
-    writer = HourlyWriter(tmp_path, "level3")
+    writers = Writers(tmp_path)
 
     async def go() -> None:
-        books = {"BTC/USD": L3Book("BTC/USD", 100)}
-        await run_stream(
-            "level3", "wss://example", lambda: f"sub {next(tokens)}", writer, connect,
-            stop, books, silence=0.05, sleep=no_sleep,
+        await run_feed(
+            ["BTCUSDT"], "wss://example", writers, connect, fetch, stop,
+            silence=0.2, poll=0.01, snapshot_retry=0.0, sleep=no_sleep,
         )  # fmt: skip
 
     asyncio.run(go())
-    writer.close()
-    assert [s.sent for s in used] == [["sub 0"], ["sub 1"], ["sub 2"]]  # a fresh token each
-    rows = [text for path in sorted(tmp_path.rglob("*.gz")) for _, text in read_rows(path)]
-    events = [json.loads(t).get("recorder") for t in rows if t.startswith('{"recorder"')]
-    assert events == [
-        "connect", "subscribed", "disconnect",  # went quiet after the snapshot
-        "connect", "subscribed", "checksum_mismatch",
-        "connect", "subscribed", "disconnect",
+    writers.close()
+    assert fetched == ["BTCUSDT"] * 3
+
+    def marks(stream: str) -> list[str]:
+        rows = [t for p in sorted((tmp_path / stream).rglob("*.gz")) for _, t in read_rows(p)]
+        return [json.loads(t)["recorder"] for t in rows if t.startswith('{"recorder"')]
+
+    assert marks("depth") == [
+        "connect", "synced", "gap", "synced", "disconnect", "connect", "synced", "disconnect",
     ]  # fmt: skip
-    assert not any("heartbeat" in t for t in rows)
-    assert sum('"type":"snapshot"' in t for t in rows) == 3  # every message kept as sent
+    assert marks("trade") == ["connect", "trade_id_jump", "disconnect", "connect", "disconnect"]
+
+    report = check(tmp_path)
+    r = report.symbols["BTCUSDT"]
+    assert (report.connects, report.disconnects) == (2, 2)
+    assert (r.snapshots, r.gaps, r.crossed, r.trades, r.trade_id_jumps) == (3, 1, 0, 3, 1)
+    assert r.update_id == 301  # the second session's book synced from its own snapshot
+
+
+def test_failing_snapshots_end_the_session_after_five(tmp_path: Path) -> None:
+    @contextlib.asynccontextmanager
+    async def connect(url: str) -> AsyncIterator[FakeSocket]:
+        yield FakeSocket([depth(100, 105)])
+
+    calls: list[str] = []
+
+    async def fetch(symbol: str) -> str:
+        calls.append(symbol)
+        raise OSError("HTTP Error 429: Too Many Requests")
+
+    stop = asyncio.Event()
+
+    async def stop_now(_: float) -> None:
+        stop.set()
+
+    writers = Writers(tmp_path)
+    feed = run_feed(
+        ["BTCUSDT"], "wss://example", writers, connect, fetch, stop,
+        silence=5.0, poll=0.01, snapshot_retry=0.0, sleep=stop_now,
+    )  # fmt: skip
+    asyncio.run(feed)
+    writers.close()
+    rows = [t for p in sorted((tmp_path / "depth").rglob("*.gz")) for _, t in read_rows(p)]
+    marks = [json.loads(t) for t in rows if t.startswith('{"recorder"')]
+    assert len(calls) == 5
+    assert [m["recorder"] for m in marks] == ["connect"] + ["snapshot_failed"] * 5 + ["disconnect"]
+    assert "5 snapshots failed in a row" in marks[-1]["error"]

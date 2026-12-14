@@ -1,5 +1,5 @@
 [Unit]
-Description=Praxis order-book recorder (Kraken level 3 and trades)
+Description=Praxis order-book recorder (Binance public book updates and trades)
 Wants=network-online.target
 After=network-online.target
 
@@ -7,12 +7,10 @@ After=network-online.target
 Type=simple
 User=praxis
 WorkingDirectory=/srv/praxis
-# KRAKEN_API_KEY and KRAKEN_API_SECRET, readable by root only.
-EnvironmentFile=/etc/praxis/recorder.env
 Environment=PYTHONUNBUFFERED=1
 ExecStart=/usr/local/bin/uv run --no-project --python 3.12 --with websockets==17.4 \
     python -m praxis.crypto.recorder --root /var/lib/praxis/crypto \
-    --symbols BTC/USD ETH/USD --depth 100 --min-free-gb 5
+    --symbols BTCUSDT ETHUSDT --min-free-gb 5
 Restart=always
 RestartSec=30
 # Exit code 3 means the disk is nearly full: wait for a person instead of looping.

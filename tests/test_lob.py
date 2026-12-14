@@ -45,6 +45,30 @@ def test_replay_gives_fulcrums_pinned_hash(name: str, levels: str) -> None:
     assert stepped.fills == []
 
 
+# LOBSTER's free AAPL sample (2012-06-21, 10 levels, the full day). Not in the repository:
+# it is downloaded from lobsterdata.com into data/lobster/, and this test is skipped
+# without it. Fulcrum's own fulcrum_replay (v1.0.0) gives this hash on it.
+AAPL_SAMPLE = Path(__file__).parent.parent / "data" / "lobster"
+AAPL_NAME = "AAPL_2012-06-21_34200000_57600000"
+AAPL_HASH = 0x4793D80153A3FBD8
+
+
+@pytest.mark.skipif(
+    not (AAPL_SAMPLE / f"{AAPL_NAME}_message_10.csv").exists(),
+    reason="LOBSTER's AAPL sample is not downloaded",
+)
+def test_the_aapl_sample_replays_to_fulcrums_own_hash() -> None:
+    messages = AAPL_SAMPLE / f"{AAPL_NAME}_message_10.csv"
+    book = AAPL_SAMPLE / f"{AAPL_NAME}_orderbook_10.csv"
+    report = replay_lobster_files(str(messages), str(book))
+    assert report.hash == AAPL_HASH
+    assert report.stats.messages == 400_391
+    stepped = LobsterReplay(messages, book)
+    stepped.run()
+    assert stepped.finish() == AAPL_HASH
+    assert stepped.fills == []
+
+
 def test_stepped_replay_matches_the_one_shot_replay_on_the_handwritten_file() -> None:
     messages, book = files("handwritten", "2")
     stepped = LobsterReplay(messages, book)

@@ -1,1 +1,2 @@
-"""Crypto order-book recording (Kraken level 3 and trades) for the market-making track."""
+"""Crypto order-book recording (Binance public book updates and trades) for the
+market-making track."""
