@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
 from praxis import calendar
 from praxis.backtest.data import MemoryPrices
-from praxis.research.executable import ahead, composite, labels
+from praxis.research.executable import ahead, composite, known_at, labels
 from praxis.store.prices import Bar, CorporateAction
-from praxis.universe import Constituent, Universe
+from praxis.universe import Constituent, Event, Universe
 
 MON, TUE, WED, THU, FRI = (date(2024, 3, d) for d in (4, 5, 6, 7, 8))
 UNIVERSE = Universe(
@@ -87,3 +87,79 @@ def test_the_composite_needs_three_scores_and_is_z_scored_again() -> None:
     assert got["C"] > got["A"]
     assert sum(got.values()) == pytest.approx(0.0)
     assert set(composite({"f1": {"A": 1.0, "B": 0.0}})) == {"A", "B"}  # fewer factors
+
+
+def renamed_on(d: date) -> Universe:
+    return Universe(
+        [Constituent("A2", "Alpha", "1"), Constituent("B", "Beta", "2")],
+        date(2024, 12, 31),
+        [Event(d, "rename", "A", "A2", "Alpha", "test", "")],
+    )
+
+
+def test_a_rename_at_the_entry_or_exit_open_follows_the_stock() -> None:
+    # Renamed at Tuesday's open: bought under the new ticker.
+    bars = [bar("A", MON, 100, 100), bar("A2", TUE, 104, 105), bar("A2", WED, 106, 110),
+            bar("A2", THU, 99, 98)]  # fmt: skip
+    got = labels(MemoryPrices(bars), renamed_on(TUE), [MON, WED], {MON: ["A"]})
+    assert got.executable[MON]["A"] == pytest.approx(99 / 104 - 1)
+    # Renamed at Thursday's open: sold under the new ticker, not held at Wednesday's close.
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 104, 105), bar("A", WED, 106, 110),
+            bar("A2", THU, 99, 98)]  # fmt: skip
+    got = labels(MemoryPrices(bars), renamed_on(THU), [MON, WED], {MON: ["A"]})
+    assert got.executable[MON]["A"] == pytest.approx(99 / 104 - 1)
+
+
+def test_dividends_are_cash_and_miss_the_exit_gap() -> None:
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 100, 100), bar("A", WED, 98, 98),
+            bar("A", THU, 49, 49)]  # fmt: skip
+    pay = CorporateAction("d-A", "A", "cash_dividend", WED, None, 2.0, None, None, "test",
+                          calendar.session_open(WED))  # fmt: skip
+    got = labels(MemoryPrices(bars, [pay]), UNIVERSE, [MON, WED], {MON: ["A"]})
+    # One share bought at 100, worth 49 at Thursday's open, plus the 2 paid in cash.
+    assert got.executable[MON]["A"] == pytest.approx((49 + 2) / 100 - 1)
+
+
+def test_a_stock_trading_at_exit_without_an_open_is_dropped() -> None:
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 104, 105), bar("A", WED, 106, 110),
+            bar("A", THU, 0, 98)]  # fmt: skip
+    got = labels(MemoryPrices(bars), UNIVERSE, [MON, WED], {MON: ["A"]})
+    assert "A" not in got.executable[MON]
+    assert got.dropped == 1
+
+
+def test_a_label_is_known_only_once_every_bar_and_action_it_reads_is_stored() -> None:
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 104, 105), bar("A", WED, 106, 110),
+            bar("A", THU, 99, 98)]  # fmt: skip
+    fri = calendar.session_close(FRI)
+    later = datetime(2024, 3, 20, tzinfo=UTC)
+    plain = MemoryPrices(bars)
+    assert known_at(plain, UNIVERSE, "A", (MON, WED), fri)
+    # Thursday's exit bar not stored until after Thursday's close: not known at Wednesday's
+    assert not known_at(plain, UNIVERSE, "A", (MON, WED), calendar.session_close(WED))
+    # Tuesday's bar was revised on 20 March: a fit on Friday read the earlier version
+    revised = MemoryPrices(bars, earlier_versions=[(bar("A", TUE, 103, 105), later)])
+    assert not known_at(revised, UNIVERSE, "A", (MON, WED), fri)
+    assert known_at(revised, UNIVERSE, "A", (MON, WED), later)
+    # a split inside the period, published after Friday
+    late = CorporateAction("s-late", "A", "split", WED, 2.0, None, None, None, "test", later)
+    with_split = MemoryPrices(bars, [late])
+    assert not known_at(with_split, UNIVERSE, "A", (MON, WED), fri)
+    assert known_at(with_split, UNIVERSE, "A", (MON, WED), later)
+
+
+def test_a_dividend_is_adjusted_against_the_reference_close_as_then_stored() -> None:
+    # Monday's close was first stored as 50 and revised to 100 on 20 March; a $1 dividend
+    # goes ex on Tuesday. Read before the revision, Monday is adjusted against 50.
+    later = datetime(2024, 3, 20, tzinfo=UTC)
+    div = CorporateAction("d", "A", "cash_dividend", TUE, None, 1.0, None, None, "test",
+                          calendar.session_open(MON))  # fmt: skip
+    market = MemoryPrices(
+        [bar("A", MON, 100, 100), bar("A", TUE, 100, 100)],
+        [div],
+        earlier_versions=[(bar("A", MON, 50, 50), later)],
+    )
+    before = market.bars("A", MON, TUE, calendar.session_close(FRI), "total")
+    assert before[0].close == pytest.approx(50 * (1 - 1 / 50))
+    after = market.bars("A", MON, TUE, later, "total")
+    assert after[0].close == pytest.approx(100 * (1 - 1 / 100))

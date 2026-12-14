@@ -299,9 +299,15 @@ def run(
         )
         prev = d
 
-        # 4. Decision (none on the last session: its orders could never fill).
-        if nxt is None or not rebalance:
+        # 4. Decision (none on the last session: its orders could never fill). Between
+        # scheduled rebalances, a strategy with ``decides_on`` may ask to decide at this
+        # close; it sees exactly the same point-in-time view.
+        if nxt is None:
             continue
+        if not rebalance:
+            asks = getattr(strategy, "decides_on", None)
+            if asks is None or not asks(d):
+                continue
         prices = {s: last_price[s] for s in shares}
         book = Book(cash, dict(shares), prices)
         pit = PointInTime(d, universe, market, fundamentals)

@@ -64,6 +64,12 @@ def _to_utc(ts: pd.Timestamp) -> datetime:
     return out.astimezone(UTC)
 
 
+def covered() -> tuple[date, date]:
+    """The first and last sessions the calendar knows."""
+    t = _table()
+    return t.days[0], t.days[-1]
+
+
 def is_session(d: date) -> bool:
     """True if the NYSE trades on ``d``."""
     return d in _check(d).index

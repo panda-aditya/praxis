@@ -19,6 +19,8 @@ so a backtest can ask "what was known at time T?" without seeing later informati
   stated limitation); the earlier versions are there to audit what changed.
 - ``sec_facts``: XBRL facts, each carrying its filing's ``available_at``. A restated value
   arrives in a later filing as a new row; the original is kept.
+- ``results_releases``: each 8-K reporting results of operations (Item 2.02), with EDGAR's
+  acceptance time. Usable from the first session close after acceptance.
 
 Times are stored as ISO 8601 text in UTC (``YYYY-MM-DDTHH:MM:SS+00:00``) and dates as
 ``YYYY-MM-DD``, so text comparison orders them correctly. Migrations apply in order and
@@ -136,6 +138,21 @@ MIGRATIONS: tuple[str, ...] = (
     # forward as zero-volume bars until the ticker is reused; they are not prices.
     """
     DELETE FROM bars WHERE volume <= 0 AND (trade_count IS NULL OR trade_count = 0);
+    """,
+    # 5: 8-K results releases (Item 2.02), for the earnings-event sleeve
+    """
+    CREATE TABLE results_releases (
+        accn          TEXT PRIMARY KEY,
+        cik           TEXT NOT NULL,
+        form          TEXT NOT NULL,
+        filed         TEXT NOT NULL,
+        items         TEXT NOT NULL,
+        accepted_at   TEXT NOT NULL,
+        acceptance_source TEXT NOT NULL CHECK (acceptance_source IN ('edgar', 'filed_date')),
+        available_at  TEXT NOT NULL,
+        ingested_at   TEXT NOT NULL
+    ) WITHOUT ROWID;
+    CREATE INDEX results_releases_by_cik ON results_releases (cik, available_at);
     """,
 )
 

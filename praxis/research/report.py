@@ -27,6 +27,21 @@ def month_ends(start: date, end: date) -> list[date]:
     ]
 
 
+@dataclass(frozen=True)
+class Holding:
+    """One share held from ``start``'s close to ``end``'s close: what it became."""
+
+    shares: float  # after splits and stock distributions
+    cash: float  # dividends and cash distributions received, not reinvested
+    price: float  # the last close at or before ``end``
+    first_close: float
+    ticker: str  # the ticker at ``end``
+
+    @property
+    def growth(self) -> float:
+        return (self.shares * self.price + self.cash) / self.first_close - 1
+
+
 def holding_return(
     market: MemoryPrices,
     universe: Universe,
@@ -35,6 +50,18 @@ def holding_return(
     end: date,
     held: bool = False,
 ) -> tuple[float, str] | None:
+    h = holding(market, universe, ticker, start, end, held)
+    return (h.growth, h.ticker) if h else None
+
+
+def holding(
+    market: MemoryPrices,
+    universe: Universe,
+    ticker: str,
+    start: date,
+    end: date,
+    held: bool = False,
+) -> Holding | None:
     """Return from holding one share of ``ticker`` from ``start``'s close to ``end``'s
     close, and the ticker it trades under at ``end``.
 
@@ -82,7 +109,7 @@ def holding_return(
         bar = market.bar(ticker, d)
         if bar is not None:
             price = bar.close
-    return (shares * price + cash) / first.close - 1, ticker
+    return Holding(shares, cash, price, first.close, ticker)
 
 
 def forward_returns(

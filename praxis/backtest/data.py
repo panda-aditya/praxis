@@ -147,8 +147,13 @@ class MemoryPrices:
             known = [a for a in known if a.kind == "split"]
 
         def close_before(ex: date) -> float | None:
+            # The reference close as it was stored at ``as_of``, like the bars it adjusts.
             prev = self.last_bar_before(symbol, ex)
-            return prev.close if prev is not None and prev.available_at <= as_of else None
+            if prev is None or prev.available_at > as_of:
+                return None
+            if symbol in self._earlier:
+                prev = version_at([prev], self._earlier[symbol], as_of)[0]
+            return prev.close
 
         return adjust(raw, known, close_before)
 
