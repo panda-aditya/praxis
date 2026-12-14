@@ -1,4 +1,4 @@
-import { data } from "@/lib/data";
+import { data, type MarketMakingTotal, type OrderBook } from "@/lib/data";
 import Chart from "@/components/Chart";
 import { FactorField, LiveField, MonthField } from "@/components/Fields";
 import { years } from "@/lib/pins/shapes";
@@ -272,9 +272,11 @@ export default function Page() {
             </table>
           </section>
 
+          {data.orderBook && <OrderBooks ob={data.orderBook} />}
+
           <section id="method" aria-labelledby="method-h">
             <div id="method-h">
-              <SectionHead n="06" title="Method" />
+              <SectionHead n={data.orderBook ? "07" : "06"} title="Method" />
             </div>
             <div className="prose mt-6">
               <p>
@@ -345,6 +347,122 @@ function Hero({ ret }: { ret: number | null }) {
         <li>{data.trials.configurations} configurations tried</li>
         <li>Paper money only</li>
       </ul>
+    </section>
+  );
+}
+
+const MODEL_NAMES: Record<string, string> = {
+  majority: "Majority class",
+  logistic: "Logistic regression",
+  boosted_trees: "Boosted trees",
+  deeplob: "Deep network",
+};
+
+function money(x: number) {
+  const s = Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${x < 0 ? "−" : ""}$${s}`;
+}
+
+function MarketMakingRow({ label, t }: { label: string; t: MarketMakingTotal }) {
+  return (
+    <tr>
+      <td>{label}</td>
+      <td className="n">{t.days}</td>
+      <td className="n">{t.quotes ? `${((100 * t.filledQuotes) / t.quotes).toFixed(1)}%` : "n/a"}</td>
+      <td className="n">{t.shares.toLocaleString("en-US")}</td>
+      <td className="n">{money(t.spread)}</td>
+      <td className="n">{money(t.adverse)}</td>
+      <td className="n">{money(t.inventory)}</td>
+      <td className="n">{money(t.total)}</td>
+    </tr>
+  );
+}
+
+function OrderBooks({ ob }: { ob: OrderBook }) {
+  const test = (ob.splits.test ?? []).length;
+  const all = Object.values(ob.splits).reduce((a, d) => a + d.length, 0);
+  return (
+    <section id="orderbooks" aria-labelledby="orderbooks-h">
+      <div id="orderbooks-h">
+        <SectionHead n="06" title="Order books">
+          Historical simulation on Nasdaq TotalView-ITCH sample days: {all} days, each stock&apos;s visible book rebuilt
+          order by order. Days are split whole before any result: 2019 and 2020 train, 2021 validates, and the {test}{" "}
+          days from 2025 and 2026 test.
+        </SectionHead>
+      </div>
+      <h3 className="mt-10 text-lg">Predicting the next move of the mid</h3>
+      <p className="prose-mute mt-2 max-w-[68ch] text-sm">
+        Up, flat or down over the next k book events, on the test days, averaged over the five stocks. Macro F1 weighs
+        the three classes equally, so always guessing the commonest class scores low.
+      </p>
+      <table className="tbl mt-4">
+        <caption className="sr-only">Order-book prediction on the test days</caption>
+        <thead>
+          <tr>
+            <th>Model</th>
+            {ob.prediction.map((h) => (
+              <th key={h.k} className="n">k = {h.k}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {ob.prediction[0]?.models.map((m, i) => (
+            <tr key={m.model}>
+              <td>{MODEL_NAMES[m.model] ?? m.model}</td>
+              {ob.prediction.map((h) => (
+                <td key={h.k} className="n">{num(h.models[i].macroF1, 3)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h3 className="mt-12 text-lg">A market maker inside Fulcrum</h3>
+      <p className="prose-mute mt-2 max-w-[68ch] text-sm">
+        {ob.params.lot} shares at the best bid and ask, moved back one tick per {ob.params.lot} shares held, at most{" "}
+        {ob.params.max_inventory} shares either way. Its orders hold a modelled place in each price&apos;s queue and
+        never change the recorded book. Profit splits exactly into spread capture, adverse selection (the mid&apos;s
+        move over {ob.params.horizon_ns / 1e9} seconds after each fill) and inventory, marked at each day&apos;s last mid.
+      </p>
+      <table className="tbl mt-4">
+        <caption className="sr-only">Market making, every day</caption>
+        <thead>
+          <tr>
+            <th>Stock</th><th className="n">Days</th><th className="n">Quotes filled</th><th className="n">Shares</th>
+            <th className="n">Spread</th><th className="n">Adverse selection</th><th className="n">Inventory</th>
+            <th className="n">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ob.stocks.map((s) => (
+            <MarketMakingRow key={s.symbol} label={s.symbol} t={s.all} />
+          ))}
+        </tbody>
+      </table>
+      <p className="prose-mute mt-8 max-w-[68ch] text-sm">
+        On the test days, with and without the k = {ob.signalK} logistic signal, which withdraws the bid when it predicts
+        the mid falls and the ask when it predicts a rise.
+      </p>
+      <table className="tbl mt-4">
+        <caption className="sr-only">Market making on the test days, with and without the signal</caption>
+        <thead>
+          <tr>
+            <th>Stock</th><th className="n">Days</th><th className="n">Quotes filled</th><th className="n">Shares</th>
+            <th className="n">Spread</th><th className="n">Adverse selection</th><th className="n">Inventory</th>
+            <th className="n">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ob.stocks.flatMap((s) => [
+            <MarketMakingRow key={`${s.symbol}-b`} label={`${s.symbol}, without`} t={s.testBase} />,
+            <MarketMakingRow key={`${s.symbol}-s`} label={`${s.symbol}, with signal`} t={s.testSignal} />,
+          ])}
+        </tbody>
+      </table>
+      <p className="prose-mute mt-6 max-w-[68ch] text-sm">
+        Limits: about twenty sample days cannot support claims about market regimes. No market impact and no latency are
+        modelled, and hidden orders and auctions fill nothing. Nasdaq&apos;s sample files are used for non-commercial
+        research; only summary results are published, never the data.
+      </p>
     </section>
   );
 }

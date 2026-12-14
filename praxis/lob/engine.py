@@ -56,8 +56,9 @@ bounds what that can do.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
+from itertools import zip_longest
 from pathlib import Path
 from typing import TextIO
 
@@ -118,16 +119,34 @@ class LobsterReplay:
         orderbook: Path | str,
         config: ReplayConfig | None = None,
     ) -> None:
-        self._msg_file = open(messages, encoding="ascii", newline="")  # noqa: SIM115
-        self._book_file = open(orderbook, encoding="ascii", newline="")  # noqa: SIM115
-        self._msgs = _lines(self._msg_file)
-        self._rows = _lines(self._book_file)
+        self._msg_file: TextIO | None = open(messages, encoding="ascii", newline="")  # noqa: SIM115
+        self._book_file: TextIO | None = open(orderbook, encoding="ascii", newline="")  # noqa: SIM115
+        self._pairs: Iterator[tuple[str | None, str | None]] = zip_longest(
+            _lines(self._msg_file), _lines(self._book_file)
+        )
+        self._start(config)
+
+    @classmethod
+    def from_lines(
+        cls, pairs: Iterable[tuple[str, str]], config: ReplayConfig | None = None
+    ) -> LobsterReplay:
+        """A replay of (message line, orderbook line) pairs in LOBSTER's formats, made on
+        the fly (``praxis.lob.sim`` converts ITCH days this way) instead of read from files."""
+        self = cls.__new__(cls)
+        self._msg_file = self._book_file = None
+        self._pairs = iter(pairs)
+        self._start(config)
+        return self
+
+    def _start(self, config: ReplayConfig | None) -> None:
         self._replayer = Replayer(config or ReplayConfig())
         self._levels = 0
+        self._ended = False
         self.line = 0
         self.message: LobsterMessage | None = None
         self.row: BookRow | None = None
         self.orders: dict[int, StrategyOrder] = {}
+        self._live: dict[int, StrategyOrder] = {}  # the orders still resting
         self.fills: list[Fill] = []
         self._next_id = 1
         self._hash: int | None = None
@@ -139,11 +158,11 @@ class LobsterReplay:
         or None at the end of the files."""
         if self._hash is not None:
             raise RuntimeError("the replay is finished")
-        text = next(self._msgs, None)
-        row_text = next(self._rows, None)
+        text, row_text = next(self._pairs, (None, None))
         if (text is None) != (row_text is None):
             raise ReplayError("the message and orderbook files have different lengths")
         if text is None or row_text is None:
+            self._ended = True
             self.close()
             return None
         self.line += 1
@@ -156,8 +175,9 @@ class LobsterReplay:
         else:
             self._replayer.apply(message, row, self.line)
         self.message, self.row = message, row
-        if self.line > 1 and any(o.active for o in self.orders.values()):
+        if self.line > 1 and self._live:
             self._apply_rules(message, row)
+            self._live = {i: o for i, o in self._live.items() if o.active}
         return message
 
     def run(self) -> None:
@@ -167,7 +187,7 @@ class LobsterReplay:
     def finish(self) -> int:
         """Close the files and return Fulcrum's replay hash. Call once, at the end."""
         if self._hash is None:
-            if not self._msg_file.closed and next(self._msgs, None) is not None:
+            if not self._ended:
                 raise RuntimeError("finish() before the end of the files")
             self._hash = self._replayer.finish()
             self.close()
@@ -175,8 +195,9 @@ class LobsterReplay:
 
     def close(self) -> None:
         """Close the files. A replay that reaches the end closes them itself."""
-        self._msg_file.close()
-        self._book_file.close()
+        for f in (self._msg_file, self._book_file):
+            if f is not None:
+                f.close()
 
     def __enter__(self) -> LobsterReplay:
         return self
@@ -218,6 +239,7 @@ class LobsterReplay:
         )
         self._next_id += 1
         self.orders[order.id] = order
+        self._live[order.id] = order
         return order
 
     def cancel(self, order_id: int) -> int:
@@ -225,6 +247,7 @@ class LobsterReplay:
         order = self.orders[order_id]
         left = order.remaining if order.active else 0
         order.cancelled = True
+        self._live.pop(order_id, None)
         return left
 
     # --- The queue rule -------------------------------------------------------------
@@ -263,7 +286,7 @@ class LobsterReplay:
 
     def _apply_rules(self, message: LobsterMessage, row: BookRow) -> None:
         kind = message.type
-        active = [o for o in self.orders.values() if o.active]
+        active = [o for o in self._live.values() if o.active]
         same = [o for o in active if o.side == message.side]
 
         if kind == EventType.Submit:

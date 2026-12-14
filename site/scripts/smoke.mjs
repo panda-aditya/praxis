@@ -12,7 +12,7 @@ const browser = await chromium.launch();
 const fail = (m) => {
   throw new Error(m);
 };
-const sections = ["live", "changes", "backtest", "exposures", "factors", "method"];
+const sections = ["live", "changes", "backtest", "exposures", "factors", ...(data.orderBook ? ["orderbooks"] : []), "method"];
 try {
   for (const viewport of [
     { width: 1440, height: 900 },

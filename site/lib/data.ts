@@ -42,7 +42,27 @@ export type Performance = {
   deflated_sharpe: number;
 };
 
+export type MarketMakingTotal = {
+  days: number;
+  quotes: number;
+  filledQuotes: number;
+  shares: number;
+  spread: number;
+  adverse: number;
+  inventory: number;
+  total: number;
+};
+
+export type OrderBook = {
+  prediction: { k: number; models: { model: string; accuracy: number; macroF1: number }[] }[];
+  stocks: { symbol: string; all: MarketMakingTotal; testBase: MarketMakingTotal; testSignal: MarketMakingTotal }[];
+  splits: Record<string, string[]>;
+  signalK: number;
+  params: { lot: number; max_inventory: number; skew_ticks_per_lot: number; horizon_ns: number };
+};
+
 export type SiteData = {
+  orderBook: OrderBook | null;
   live: Live;
   backtest: {
     strategy: string;

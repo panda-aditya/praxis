@@ -122,7 +122,58 @@ const decay = { horizons: [], factors: [] };
   }
 }
 
+// Track 2, when its reports exist: the order-book models on the test days
+// (reports/deeplob.json, written by jobs/deeplob.py) and the market maker on every day
+// (reports/market_making.json, written by jobs/market_making.py). Totals are sums over
+// the days in those files; nothing else is computed.
+const optional = (rel) => {
+  try {
+    return JSON.parse(readFileSync(path.join(repo, rel), "utf-8"));
+  } catch {
+    return null;
+  }
+};
+const deeplob = optional("reports/deeplob.json");
+const mm = optional("reports/market_making.json");
+let orderBook = null;
+if (deeplob && mm) {
+  const models = ["majority", "logistic", "boosted_trees", "deeplob"];
+  const prediction = Object.entries(deeplob.horizons).map(([k, h]) => {
+    const stocks = Object.values(h.test);
+    const mean = (m, f) => stocks.reduce((a, s) => a + s[m][f], 0) / stocks.length;
+    return {
+      k: Number(k),
+      models: models.map((m) => ({ model: m, accuracy: mean(m, "accuracy"), macroF1: mean(m, "macro_f1") })),
+    };
+  });
+  const sum = (rows, key) => rows.reduce((a, r) => a + (r[key] ?? 0), 0);
+  const total = (rows) => ({
+    days: rows.length,
+    quotes: sum(rows, "quotes"),
+    filledQuotes: sum(rows, "filled_quotes"),
+    shares: sum(rows, "shares_filled"),
+    spread: sum(rows, "pnl_spread"),
+    adverse: sum(rows, "pnl_adverse"),
+    inventory: sum(rows, "pnl_inventory"),
+    total: sum(rows, "pnl_total"),
+  });
+  const stocks = Object.entries(mm.stocks).map(([symbol, byDay]) => {
+    const days_ = Object.values(byDay);
+    const test = days_.filter((d) => d.signal);
+    return {
+      symbol,
+      all: total(days_.map((d) => d.base)),
+      testBase: total(test.map((d) => d.base)),
+      testSignal: total(test.map((d) => d.signal)),
+    };
+  });
+  const splits = {};
+  for (const [d, s] of Object.entries(mm.days)) (splits[s] ??= []).push(d);
+  orderBook = { prediction, stocks, splits, signalK: mm.signal_k, params: mm.params };
+}
+
 const data = {
+  orderBook,
   live,
   backtest: {
     strategy: backtest.strategy,
