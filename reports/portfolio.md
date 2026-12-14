@@ -4,51 +4,58 @@ Net of trading costs and borrow. Paper simulation, not real money.
 
 | measure | value |
 |---|---|
-| total return | +12.28% |
-| annual return | +1.37% |
-| annual volatility | 3.95% |
-| Sharpe (annualised, net) | 0.35 |
-| max drawdown | -6.61% |
-| annual turnover | 4.4x |
-| trading costs | $2,058 |
-| borrow costs | $2,200 |
-| configurations tried (trial registry) | 9 |
-| Sharpe the best of them would show by luck (daily) | 0.0267 |
-| deflated Sharpe | 0.409 |
+| total return | +7.42% |
+| annual return | +0.87% |
+| annual volatility | 3.88% |
+| Sharpe (annualised, net) | 0.23 |
+| max drawdown | -8.74% |
+| annual turnover | 4.2x |
+| trading costs | $1,914 |
+| borrow costs | $2,186 |
+| configurations tried (trial registry) | 10 |
+| Sharpe the best of them would show by luck (daily) | 0.0250 |
+| deflated Sharpe | 0.303 |
+
+## By period
+
+| period | days | annual return | Sharpe |
+|---|---|---|---|
+| 2017-01-01 to 2022-12-31 | 1509 | +0.47% | 0.12 |
+| 2023-01-01 to 2025-12-31 | 752 | +1.68% | 0.42 |
 
 ## Return by source (106 holding periods, at start-of-period weights)
 
 | source | return |
 |---|---|
 | market | -0.00% |
-| factor: book_to_price | -6.44% |
-| factor: earnings_yield | +0.95% |
-| factor: gross_profitability | +2.45% |
-| factor: low_accruals | -1.67% |
-| factor: low_leverage | -1.30% |
-| factor: low_volatility | +1.67% |
-| factor: momentum | +4.38% |
-| factor: reversal | -0.29% |
-| specific | +15.20% |
-| **total** | +14.94% |
+| factor: book_to_price | -6.30% |
+| factor: earnings_yield | +0.67% |
+| factor: gross_profitability | +2.28% |
+| factor: low_accruals | -1.82% |
+| factor: low_leverage | -1.48% |
+| factor: low_volatility | +0.77% |
+| factor: momentum | +3.54% |
+| factor: reversal | +0.03% |
+| specific | +12.30% |
+| **total** | +9.99% |
 
 ## Return by sector
 
 | sector | return |
 |---|---|
-| BusEq | -5.05% |
-| Chems | +1.43% |
-| Durbl | -1.39% |
-| Enrgy | +2.96% |
-| Hlth | -2.20% |
-| Manuf | +3.80% |
-| Money | +4.00% |
-| NoDur | +5.29% |
-| Other | +4.23% |
-| Shops | +0.49% |
-| Telcm | +3.22% |
-| Utils | -2.19% |
-| unknown | +0.36% |
+| BusEq | -6.71% |
+| Chems | +1.71% |
+| Durbl | -1.25% |
+| Enrgy | +2.73% |
+| Hlth | -3.51% |
+| Manuf | +4.05% |
+| Money | +3.24% |
+| NoDur | +5.06% |
+| Other | +2.73% |
+| Shops | +1.37% |
+| Telcm | +2.84% |
+| Utils | -2.44% |
+| unknown | +0.17% |
 
 ## Exposures at the last rebalance (2025-11-28)
 
@@ -56,25 +63,25 @@ Gross 1.00, net +0.0000, beta +0.0000.
 
 | factor | exposure |
 |---|---|
-| book_to_price | +0.712 |
-| earnings_yield | +0.610 |
-| gross_profitability | +0.196 |
-| low_accruals | +0.782 |
-| low_leverage | +0.723 |
-| low_volatility | +0.202 |
-| momentum | +0.278 |
+| book_to_price | +0.702 |
+| earnings_yield | +0.605 |
+| gross_profitability | +0.202 |
+| low_accruals | +0.788 |
+| low_leverage | +0.727 |
+| low_volatility | +0.200 |
+| momentum | +0.263 |
 | reversal | +0.261 |
 
 | sector | net weight |
 |---|---|
 | BusEq | +0.0000 |
 | Chems | +0.0000 |
-| Enrgy | +0.0000 |
+| Enrgy | -0.0000 |
 | Hlth | +0.0000 |
 | Manuf | -0.0000 |
 | Money | -0.0000 |
 | NoDur | +0.0000 |
-| Other | -0.0000 |
+| Other | +0.0000 |
 | Shops | -0.0000 |
 | Telcm | -0.0000 |
 | Utils | -0.0000 |

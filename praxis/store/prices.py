@@ -65,18 +65,31 @@ class CorporateAction:
             raise ValueError(f"bad dividend {self}")
 
 
+@dataclass(frozen=True, slots=True)
+class OpeningAuction:
+    symbol: str
+    session: date
+    price: float
+    size: float
+    exchange: str
+    source: str
+    available_at: datetime
+
+
 class PriceStore:
     def __init__(self, conn: sqlite3.Connection):
         self.conn = conn
         # Every symbol's bars carry the same few thousand sessions, close times and
         # source names; one shared object per distinct value keeps a full load small.
         self._shared: dict[str, object] = {}
+        self.last_revised = 0  # bars whose earlier version the last write_bars kept
 
     # --- writes ---------------------------------------------------------------------
 
     def write_bars(self, bars: Iterable[Bar], ingested_at: datetime) -> int:
         stamp = to_iso(ingested_at)
-        bars_list = list(bars)
+        # One row per bar: the last of any repeats in this write.
+        bars_list = list({(b.symbol, b.session): b for b in bars}.values())
         rows = [
             (
                 b.symbol,
@@ -99,12 +112,58 @@ class PriceStore:
             if problem:
                 raise ValueError(f"{b.symbol} {b.session}: {problem}")
         with self.conn:
+            # Keep the version a revised bar replaces; an unchanged one is just rewritten.
+            cur = self.conn.executemany(
+                "INSERT INTO bar_revisions (symbol, session, open, high, low, close, volume, "
+                "vwap, trade_count, source, available_at, ingested_at, replaced_at) "
+                "SELECT symbol, session, open, high, low, "
+                "close, volume, vwap, trade_count, source, available_at, ingested_at, ? "
+                "FROM bars WHERE symbol = ? AND session = ? AND NOT (open IS ? AND high IS ? "
+                "AND low IS ? AND close IS ? AND volume IS ? AND vwap IS ? AND trade_count IS ?)",
+                [(stamp, *r[:2], *r[2:9]) for r in rows],
+            )
+            self.last_revised = max(cur.rowcount, 0)
             self.conn.executemany(
                 "INSERT OR REPLACE INTO bars VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", rows
             )
         return len(rows)
 
+    def write_auctions(self, auctions: Iterable[OpeningAuction], ingested_at: datetime) -> int:
+        stamp = to_iso(ingested_at)
+        rows = [
+            (a.symbol, a.session.isoformat(), a.price, a.size, a.exchange, a.source,
+             to_iso(a.available_at), stamp)
+            for a in auctions
+        ]  # fmt: skip
+        with self.conn:
+            self.conn.executemany(
+                "INSERT OR REPLACE INTO opening_auctions VALUES (?,?,?,?,?,?,?,?)", rows
+            )
+        return len(rows)
+
+    def opening_prices(self, symbol: str, start: date, end: date) -> dict[date, float]:
+        """Opening-auction price by session (the market's own record, for fills)."""
+        rows = self.conn.execute(
+            "SELECT session, price FROM opening_auctions WHERE symbol = ? "
+            "AND session BETWEEN ? AND ?",
+            (symbol, start.isoformat(), end.isoformat()),
+        ).fetchall()
+        return {date.fromisoformat(d): float(p) for d, p in rows}
+
+    def revisions(self, symbol: str) -> list[tuple[date, float, str]]:
+        """(session, close of the replaced version, when it was replaced), oldest first."""
+        rows = self.conn.execute(
+            "SELECT session, close, replaced_at FROM bar_revisions WHERE symbol = ? "
+            "ORDER BY session, revision",
+            (symbol,),
+        ).fetchall()
+        return [(date.fromisoformat(d), float(c), str(t)) for d, c, t in rows]
+
     def write_actions(self, actions: Iterable[CorporateAction], ingested_at: datetime) -> int:
+        with self.conn:
+            return self._insert_actions(actions, ingested_at)
+
+    def _insert_actions(self, actions: Iterable[CorporateAction], ingested_at: datetime) -> int:
         stamp = to_iso(ingested_at)
         rows = [
             (
@@ -122,11 +181,31 @@ class PriceStore:
             )
             for a in actions
         ]
+        self.conn.executemany(
+            "INSERT OR REPLACE INTO corporate_actions VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows
+        )
+        return len(rows)
+
+    def reconcile_actions(
+        self,
+        symbols: Iterable[str],
+        start: date,
+        end: date,
+        actions: Iterable[CorporateAction],
+        ingested_at: datetime,
+    ) -> int:
+        """Replace every stored action of ``symbols`` with an ex-date in ``start..end`` by
+        ``actions``, in one transaction: a record the source no longer lists (a duplicate
+        under another id, or one a correction drops) goes, and nothing is left half done."""
+        syms = sorted(set(symbols))
+        acts = [a for a in actions if a.symbol in syms and start <= a.ex_date <= end]
         with self.conn:
             self.conn.executemany(
-                "INSERT OR REPLACE INTO corporate_actions VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows
+                "DELETE FROM corporate_actions WHERE symbol = ? AND ex_date BETWEEN ? AND ?",
+                [(s, start.isoformat(), end.isoformat()) for s in syms],
             )
-        return len(rows)
+            n = self._insert_actions(acts, ingested_at)
+        return n
 
     def remove_actions(self, ids: Iterable[str]) -> int:
         """Delete vendor records found to be wrong (see ``praxis.ingest.corrections``)."""

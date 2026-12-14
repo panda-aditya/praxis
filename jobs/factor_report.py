@@ -50,8 +50,6 @@ def main() -> None:
         raise SystemExit("no prices in the store: run jobs/ingest_prices.py first")
     fundamentals = load_fundamentals(FactStore(conn), CikMap.load())
     result = research(universe, market, fundamentals, args.start, args.end)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(result.render(), encoding="utf-8")
     version = code_version(REPO)
     registry = Registry(REPO / "registry" / "trials.jsonl")
     runs = []
@@ -75,6 +73,9 @@ def main() -> None:
         )
     for name, config, metrics in runs:
         registry.record_run(name, config, metrics, version, correcting=args.correcting)
+    # Published only once every trial is recorded: a refused rerun leaves the old report.
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(result.render(), encoding="utf-8")
     print(f"wrote {args.out} in {time.perf_counter() - t0:.0f}s")
 
 

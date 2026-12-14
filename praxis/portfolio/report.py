@@ -7,6 +7,7 @@ import itertools
 import math
 import statistics
 from dataclasses import dataclass
+from datetime import date
 
 from praxis.backtest.data import MemoryPrices
 from praxis.backtest.engine import Result
@@ -98,6 +99,38 @@ def performance(result: Result, trials: int = 1, sharpe_variance: float = 0.0) -
     )
 
 
+@dataclass(frozen=True)
+class Window:
+    start: str
+    end: str
+    days: int
+    annual_return: float
+    sharpe: float  # annualised, net
+
+
+def windows(result: Result, bounds: list[tuple[date, date]]) -> list[Window]:
+    """Net performance over sub-periods: the daily returns whose day falls in each."""
+    out = []
+    for lo, hi in bounds:
+        rets = [
+            b.equity / a.equity - 1
+            for a, b in itertools.pairwise(result.days)
+            if lo <= b.session <= hi
+        ]
+        if len(rets) < 3:
+            continue
+        out.append(
+            Window(
+                lo.isoformat(),
+                hi.isoformat(),
+                len(rets),
+                statistics.fmean(rets) * DAYS_PER_YEAR,
+                sharpe(rets) * math.sqrt(DAYS_PER_YEAR),
+            )
+        )
+    return out
+
+
 def attribution(
     decisions: list[Decision], market: MemoryPrices, universe: Universe
 ) -> tuple[Attribution, int]:
@@ -120,7 +153,12 @@ def attribution(
 
 
 def render(
-    name: str, perf: Performance, attr: Attribution, periods: int, decisions: list[Decision]
+    name: str,
+    perf: Performance,
+    attr: Attribution,
+    periods: int,
+    decisions: list[Decision],
+    by_window: list[Window] | None = None,
 ) -> str:
     p = perf
     lines = [
@@ -143,6 +181,20 @@ def render(
         f"| {p.expected_max_daily_sharpe:.4f} |",
         f"| deflated Sharpe | {p.deflated_sharpe:.3f} |",
         "",
+    ]
+    if by_window:
+        lines += [
+            "## By period",
+            "",
+            "| period | days | annual return | Sharpe |",
+            "|---|---|---|---|",
+        ]
+        lines += [
+            f"| {w.start} to {w.end} | {w.days} | {w.annual_return:+.2%} | {w.sharpe:.2f} |"
+            for w in by_window
+        ]
+        lines += [""]
+    lines += [
         f"## Return by source ({periods} holding periods, at start-of-period weights)",
         "",
         "| source | return |",
@@ -169,4 +221,8 @@ def render(
         lines += [f"| {k} | {v:+.3f} |" for k, v in e.factors.items()]
         lines += ["", "| sector | net weight |", "|---|---|"]
         lines += [f"| {k} | {v:+.4f} |" for k, v in e.sectors.items()]
+        if last.factor_weights:
+            lines += ["", "| factor | composite weight (trailing IC) |", "|---|---|"]
+            total = sum(last.factor_weights.values())
+            lines += [f"| {k} | {v / total:.3f} |" for k, v in last.factor_weights.items()]
     return "\n".join(lines) + "\n"

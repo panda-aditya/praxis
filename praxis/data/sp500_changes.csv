@@ -289,8 +289,7 @@ date,action,ticker,new_ticker,name,source,note
 2016-09-23,add,COO,,The Cooper Companies,wikipedia,date from the snapshots; Wikipedia gives 2016-09-22
 2016-10-03,remove,DO,,Diamond Offshore Drilling,wikipedia,date from the snapshots; Wikipedia gives 2016-09-30
 2016-10-03,add,COTY,,Coty,wikipedia,date from the snapshots; Wikipedia gives 2016-09-30
-2016-11-01,remove,AA,,Alcoa,wikipedia,
-2016-11-01,add,ARNC,,Arconic,wikipedia,
+2016-11-01,rename,AA,ARNC,Arconic,manual,"Alcoa Inc. renamed Arconic and distributed one share of the new Alcoa Corp., which took the AA ticker and did not join the index, per three shares; Wikipedia lists a removal and an addition"
 2016-12-02,remove,LM,,Legg Mason,wikipedia,
 2016-12-02,remove,OI,,Owens-Illinois,wikipedia,
 2016-12-02,add,EVHC,,Envision Healthcare,wikipedia,
@@ -424,10 +423,9 @@ date,action,ticker,new_ticker,name,source,note
 2019-03-20,remove,TFCFA,,21st Century Fox,wikipedia,
 2019-04-02,remove,BHF,,Brighthouse Financial,wikipedia,
 2019-04-02,add,DOW,,Dow,wikipedia,
-2019-06-03,remove,DWDP,,DuPont,wikipedia,
 2019-06-03,remove,FLR,,Fluor Corporation,wikipedia,
 2019-06-03,add,CTVA,,Corteva,wikipedia,
-2019-06-03,add,DD,,DuPont,wikipedia,
+2019-06-03,rename,DWDP,DD,DuPont,manual,"DowDuPont renamed DuPont de Nemours after a 1-for-3 reverse split and its Corteva distribution; same security, so a rename; Wikipedia lists a removal and an addition"
 2019-06-07,remove,MAT,,Mattel,wikipedia,
 2019-06-07,add,AMCR,,Amcor,wikipedia,date from the snapshots; Wikipedia gives 2019-06-11
 2019-06-07,add,BMS,,Bemis,wikipedia,

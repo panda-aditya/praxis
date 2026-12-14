@@ -38,3 +38,5 @@ Month ends 2017-01-31 to 2025-12-31 (108 dates). Scores are winsorised, ranked a
 | low_accruals | 98% |
 | low_leverage | 99% |
 | low_volatility | 100% |
+
+gross_profitability is defined only for companies that report a cost of revenue or gross profit. Banks, insurers, utilities, telecoms, railroads, REITs and hospital operators mostly report operating costs by type instead, so the factor is missing for them by construction (about 72% coverage outside financials). The portfolio still scores those stocks: a stock needs 3 of the 8 factors.

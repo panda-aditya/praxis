@@ -59,9 +59,8 @@ class StoreTargets:
         conn = connect(self.db)
         held = {s: q for s, q in positions.items() if q}
         members = universe.members(d)
-        market = MemoryPrices.from_store(
-            PriceStore(conn), sorted(members | set(held)), d - LOOKBACK, d
-        )
+        wanted = universe.history_tickers(members | set(held), d - LOOKBACK, d, d)
+        market = MemoryPrices.from_store(PriceStore(conn), sorted(wanted), d - LOOKBACK, d)
         pit = PointInTime(d, universe, market, load_fundamentals(FactStore(conn), CikMap.load()))
         closes: dict[str, Decimal] = {}
         for symbol in sorted(members | set(held)):

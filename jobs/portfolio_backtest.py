@@ -2,6 +2,7 @@
 
 Usage: python jobs/portfolio_backtest.py [--start 2017-01-01] [--end 2025-12-31]
                                          [--schedule monthly] [--db data/praxis.sqlite]
+                                         [--weighting equal|trailing_ic] [--out PATH]
 
 Needs prices (jobs/ingest_prices.py) and fundamentals (jobs/ingest_fundamentals.py). The
 run is recorded in the trial registry before its deflated Sharpe is computed, so the
@@ -13,7 +14,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -23,7 +24,7 @@ from praxis.backtest.data import load_fundamentals, load_market  # noqa: E402
 from praxis.backtest.engine import Config, run  # noqa: E402
 from praxis.evaluation.trials import Registry  # noqa: E402
 from praxis.evaluation.version import code_version  # noqa: E402
-from praxis.portfolio.report import attribution, performance, render  # noqa: E402
+from praxis.portfolio.report import attribution, performance, render, windows  # noqa: E402
 from praxis.portfolio.strategy import FactorPortfolio  # noqa: E402
 from praxis.store.facts import FactStore  # noqa: E402
 from praxis.store.prices import PriceStore  # noqa: E402
@@ -38,6 +39,13 @@ def main() -> None:
     ap.add_argument("--end", type=date.fromisoformat, default=date(2025, 12, 31))
     ap.add_argument("--schedule", choices=["daily", "weekly", "monthly"], default="monthly")
     ap.add_argument("--out", type=Path, default=REPO / "reports" / "portfolio.md")
+    ap.add_argument("--weighting", choices=["equal", "trailing_ic"], default="equal")
+    ap.add_argument(
+        "--split",
+        type=date.fromisoformat,
+        default=date(2023, 1, 1),
+        help="the report also shows performance before and from this date",
+    )
     ap.add_argument(
         "--correcting",
         help="the reason for running an already-registered configuration again; it is "
@@ -54,7 +62,7 @@ def main() -> None:
     fundamentals = load_fundamentals(FactStore(conn), CikMap.load())
     loaded = time.perf_counter()
 
-    strategy = FactorPortfolio()
+    strategy = FactorPortfolio(weighting=args.weighting)
     config = Config(args.start, args.end, schedule=args.schedule)
     result = run(strategy, market, universe, config, fundamentals)
     ran = time.perf_counter()
@@ -78,7 +86,15 @@ def main() -> None:
     attr, periods = attribution(strategy.decisions, market, universe)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
-        render(strategy.name, perf, attr, periods, strategy.decisions), encoding="utf-8"
+        render(
+            strategy.name,
+            perf,
+            attr,
+            periods,
+            strategy.decisions,
+            windows(result, [(args.start, args.split - timedelta(days=1)), (args.split, args.end)]),
+        ),
+        encoding="utf-8",
     )
     print(
         f"wrote {args.out}: Sharpe {perf.sharpe:.2f}, deflated {perf.deflated_sharpe:.3f}, "

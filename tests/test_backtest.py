@@ -12,6 +12,7 @@ from praxis.backtest.data import MemoryPrices
 from praxis.backtest.engine import Config, Result, run
 from praxis.backtest.pit import Guard, LookAheadError, PointInTime
 from praxis.backtest.strategy import Book, is_rebalance
+from praxis.research.report import holding_return
 from praxis.store.prices import Adjustment, Bar, CorporateAction
 from praxis.universe import Constituent, Event, Universe
 
@@ -349,3 +350,77 @@ def test_history_of_a_reused_ticker_starts_when_the_earlier_company_left_it() ->
     assert [b.close for b in pit.bars("IR", MON, THU, "total")] == [33, 31]
     assert [b.close for b in pit.history("IR", 4)] == [33, 31]
     assert [b.close for b in pit.bars("TT", MON, THU, "raw")] == [130, 129, 101]
+
+
+def test_orders_fill_at_the_opening_auction_price_when_it_is_known() -> None:
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 101, 102), bar("A", WED, 102, 103)]
+    cfg = Config(MON, WED, capital=10_000.0, costs=COSTS)
+    # Tuesday's auction cleared at 100.5, inside the day's range: the fill price.
+    market = MemoryPrices(bars, [], {"A": {TUE: 100.5}})
+    r = run(EnterThenHold({"A": 0.5}), market, UNIVERSE, cfg)
+    assert [(f.session, f.price) for f in r.fills] == [(TUE, 100.5)]
+    # An auction price outside the day's traded range is not trusted: the bar's open.
+    market = MemoryPrices(bars, [], {"A": {TUE: 90.0}})
+    r = run(EnterThenHold({"A": 0.5}), market, UNIVERSE, cfg)
+    assert [(f.session, f.price) for f in r.fills] == [(TUE, 101.0)]
+    # No auction price: the bar's open.
+    r = run(EnterThenHold({"A": 0.5}), MemoryPrices(bars), UNIVERSE, cfg)
+    assert [f.price for f in r.fills] == [101.0]
+
+
+def test_a_window_before_a_reused_tickers_change_reads_the_right_company() -> None:
+    universe = Universe(
+        [Constituent("TT", "Trane", "1"), Constituent("IR", "Ingersoll Rand", "2")],
+        date(2024, 12, 31),
+        [Event(WED, "rename", "IR", "TT", "Trane", "test", ""),
+         Event(THU, "add", "IR", "", "Ingersoll Rand", "test", "")],
+    )  # fmt: skip
+    bars = [bar("IR", MON, 100, 100), bar("IR", TUE, 101, 102),  # the old company
+            bar("TT", WED, 103, 104), bar("IR", WED, 30, 31), bar("IR", THU, 31, 32),
+            bar("TT", THU, 104, 105)]  # fmt: skip
+    pit = PointInTime(THU, universe, MemoryPrices(bars))
+    # At Thursday's close, Monday to Tuesday: Trane traded as IR; the new IR did not exist.
+    assert [b.close for b in pit.bars("TT", MON, TUE)] == [100, 102]
+    assert pit.bars("IR", MON, TUE) == []
+    assert pit.ticker_now("IR", TUE) == "TT"
+
+
+def test_research_returns_include_old_ticker_actions_on_the_rename_day() -> None:
+    universe = Universe(
+        [Constituent("AA", "Alpha", "1")], date(2024, 12, 31),
+        [Event(WED, "rename", "A", "AA", "Alpha", "test", "")],
+    )  # fmt: skip
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 101, 102),
+            bar("AA", WED, 80, 81), bar("AA", THU, 80, 80)]  # fmt: skip
+    market = MemoryPrices(bars, [dividend("A", WED, 22.0)])  # filed under the old ticker
+    r = holding_return(market, universe, "A", TUE, THU)
+    assert r is not None
+    assert r[1] == "AA"
+    assert r[0] == pytest.approx((80 + 22) / 102 - 1)
+
+
+def test_a_distribution_valued_after_its_ex_date_is_counted_only_from_then() -> None:
+    # A pays a distribution on Wednesday that is first valued at Friday's open.
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 101, 100), bar("A", WED, 90, 90),
+            bar("A", THU, 90, 90), bar("A", FRI, 90, 90)]  # fmt: skip
+    late = replace(dividend("A", WED, 10.0), available_at=calendar.session_open(FRI))
+    r = backtest(EnterThenHold({"A": 0.5}), bars, [late], end=FRI)
+    held = 50.0  # bought Tuesday at 101
+    assert [f.quantity for f in r.fills] == [held]
+    # Wednesday and Thursday: the shares are worth 90 and the 10 is not yet known.
+    assert [d.dividends for d in r.days] == [0.0, 0.0, 0.0, 0.0, held * 10.0]
+    assert r.days[3].equity == pytest.approx(r.days[3].cash + held * 90.0)
+    assert r.days[4].equity - r.days[3].equity == pytest.approx(held * 10.0)
+
+
+def test_which_opening_price_fills_does_not_depend_on_trading_after_the_open() -> None:
+    # A buy limited at 105 (5% over Monday's 100 close). Tuesday's auction cleared at 102,
+    # its first trade was 100; whether the day later traded up to 103 or 120 must not matter.
+    cfg = Config(MON, WED, capital=10_000.0, costs=COSTS)
+    fills = []
+    for high in (103.0, 120.0):
+        tue = replace(bar("A", TUE, 100, 101), high=high)
+        bars = [bar("A", MON, 100, 100), tue, bar("A", WED, 101, 101)]
+        market = MemoryPrices(bars, [], {"A": {TUE: 102.0}})
+        fills.append([f.price for f in run(EnterThenHold({"A": 0.5}), market, UNIVERSE, cfg).fills])
+    assert fills == [[102.0], [102.0]]

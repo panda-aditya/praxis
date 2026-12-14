@@ -294,3 +294,15 @@ def test_ticker_history_stops_where_an_earlier_company_left_the_ticker() -> None
     assert u.ticker_history("IR", lo, date(2020, 2, 28), date(2020, 2, 28)) == [
         ("IR", lo, date(2020, 2, 28))
     ]
+    # Known in June, a February window: the new Ingersoll Rand had none, and Trane's
+    # February history is under IR, though both windows end before the change.
+    feb = date(2020, 2, 28)
+    assert u.ticker_history("IR", lo, feb, hi) == []
+    assert u.ticker_history("TT", lo, feb, hi) == [("IR", lo, feb)]
+    # A ticker followed forward only through the changes known at the time.
+    assert u.latest_ticker("IR", feb) == "TT"
+    assert u.latest_ticker("IR", feb, until=feb) == "IR"
+    assert u.latest_ticker("IR", feb, until=hi) == "TT"
+    # A loader reads Trane's earlier ticker; the new Ingersoll Rand has none.
+    assert u.history_tickers(["TT"], lo, hi, hi) == {"TT", "IR"}
+    assert u.history_tickers(["IR"], lo, hi, hi) == {"IR"}

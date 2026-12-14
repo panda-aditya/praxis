@@ -210,10 +210,13 @@ class Universe:
     def is_member(self, ticker: str, on: date) -> bool:
         return ticker in self.members(on)
 
-    def latest_ticker(self, ticker: str, on: date) -> str:
-        """The ticker the stock trading as ``ticker`` on ``on`` was later renamed to, if any."""
+    def latest_ticker(self, ticker: str, on: date, until: date | None = None) -> str:
+        """The ticker the stock trading as ``ticker`` on ``on`` was later renamed to, if any
+        (only renames dated on or before ``until``, when given, which are the ones known then)."""
         self._check(on)
-        for e in self.events:
+        for e in sorted(self.events, key=lambda e: e.date):
+            if until is not None and e.date > until:
+                break
             if e.action == "rename" and e.date > on and e.ticker == ticker:
                 ticker = e.new_ticker
         return ticker
@@ -229,17 +232,27 @@ class Universe:
         History stops where an earlier company renamed away from a ticker (Ingersoll-Rand
         became Trane Technologies and the IR ticker passed to the new Ingersoll Rand): what
         traded under the ticker before that date was another company."""
+        # Walk back from ``known_on``, not from ``end``: a rename after ``end`` still says
+        # which ticker the stock had then (asked in June 2020 for February, Trane is IR),
+        # and a company leaving the ticker after ``end`` means the window predates this
+        # stock (the new Ingersoll Rand has no February 2020 history).
         pieces: list[tuple[str, date, date]] = []
         current, hi = ticker, end
         for e in sorted(self.events, key=lambda e: e.date, reverse=True):
-            if e.action != "rename" or e.date > known_on or e.date > hi:
+            if e.action != "rename" or e.date > known_on:
                 continue
             if e.ticker == current and e.new_ticker != current:
+                # Before ``e.date`` the ticker was another company's.
+                if e.date > hi:
+                    return pieces[::-1]
                 if e.date > start:
                     pieces.append((current, e.date, hi))
                     return pieces[::-1]
                 break
             if e.new_ticker != current:
+                continue
+            if e.date > hi:
+                current = e.ticker
                 continue
             if e.date <= start:
                 break
@@ -248,6 +261,17 @@ class Universe:
             current = e.ticker
         pieces.append((current, start, hi))
         return pieces[::-1]
+
+    def history_tickers(
+        self, tickers: Iterable[str], start: date, end: date, known_on: date
+    ) -> set[str]:
+        """``tickers`` and every earlier ticker their stocks traded under in ``start..end``
+        (Jefferies' history under LUK): what a loader must read for their lookbacks."""
+        out: set[str] = set()
+        for t in tickers:
+            out.add(t)
+            out.update(piece for piece, _, _ in self.ticker_history(t, start, end, known_on))
+        return out
 
     def renames_on(self, on: date) -> list[tuple[str, str]]:
         """(old ticker, new ticker) for each ticker change that takes effect on ``on``."""

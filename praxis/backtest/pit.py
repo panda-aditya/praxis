@@ -122,12 +122,18 @@ class PointInTime:
     def members(self) -> frozenset[str]:
         return self._universe.members(self.session)
 
+    def ticker_now(self, ticker: str, on: date) -> str:
+        """The ticker, at this decision, of the stock that traded as ``ticker`` on ``on``."""
+        return self._universe.latest_ticker(ticker, on, until=self.session)
+
     def bars(
         self, symbol: str, start: date, end: date | None = None, adjustment: Adjustment = "split"
     ) -> list[Bar]:
         end = end or self.session
         self.guard.request(end, self.session)
         pieces = self._universe.ticker_history(symbol, start, end, self.session)
+        if not pieces:
+            return []  # the window predates the stock's use of this ticker
         if len(pieces) == 1 and pieces[0][0] == symbol and pieces[0][1] <= start:
             found = self._prices.bars(symbol, start, end, self.decision_time, adjustment)
         else:
@@ -157,12 +163,12 @@ class PointInTime:
         # An earlier ticker's actions run through the day of the change: one filed under
         # the old ticker on that day (a spin-off on the day of a new name) is this stock's.
         upto = [chain[k + 1][1] if k + 1 < len(chain) else hi for k, (_, _, hi) in enumerate(chain)]
-        actions = [
+        actions = self.guard.rows(
             replace(a, symbol=symbol)
             for (ticker, lo, _), last in zip(chain, upto, strict=True)
             for a in self._prices.actions(ticker, t)
             if lo <= a.ex_date <= last and (adjustment == "total" or a.kind == "split")
-        ]
+        )
 
         def close_before(ex: date) -> float | None:
             for ticker, lo, hi in reversed(chain):

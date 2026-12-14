@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 import random
 from datetime import date
@@ -16,7 +17,7 @@ from praxis.portfolio.attribution import attribute, exposures
 from praxis.portfolio.optimise import Constraints, Problem, optimise
 from praxis.portfolio.report import attribution, performance, render
 from praxis.portfolio.risk_model import betas, ledoit_wolf, return_matrix
-from praxis.portfolio.strategy import FactorPortfolio
+from praxis.portfolio.strategy import FactorPortfolio, PeriodIC, trailing_ic_weights
 from praxis.store.prices import Bar
 from praxis.universe import Constituent, Universe
 
@@ -205,3 +206,72 @@ def test_the_factor_portfolio_runs_end_to_end_and_is_reproducible() -> None:
     text = render(strategy.name, perf, attr, periods, strategy.decisions)
     assert "deflated Sharpe" in text
     assert "factor: momentum" in text
+
+
+def test_trailing_ic_weights_average_the_last_periods_and_floor_at_zero() -> None:
+    d = date(2024, 1, 31)
+    history = [PeriodIC(d, d, {"a": a, "b": b}) for a, b in [(0.9, 0.1), (0.1, -0.2), (0.3, -0.4)]]
+    assert trailing_ic_weights(history, ["a", "b"], window=2, min_count=2) == pytest.approx(
+        {"a": 0.2, "b": 0.0}
+    )
+    # Too few periods for any factor: equal weights (empty).
+    assert trailing_ic_weights(history, ["a", "c"], window=2, min_count=2) == {}
+    # Every weight floored to zero: equal weights too.
+    assert trailing_ic_weights(history, ["b"], window=3, min_count=2) == {}
+
+
+def test_the_default_configuration_keeps_its_registered_shape() -> None:
+    assert "weighting" not in FactorPortfolio().config()
+    assert FactorPortfolio(weighting="trailing_ic").config()["ic_window"] == 36
+    with pytest.raises(ValueError, match="unknown weighting"):
+        FactorPortfolio(weighting="best")
+
+
+def test_ic_weights_use_only_periods_that_have_ended() -> None:
+    universe, market = _market(30, date(2022, 1, 3), date(2024, 6, 28), seed=9)
+    cfg = Config(date(2023, 2, 1), date(2024, 6, 28), capital=1_000_000.0, schedule="monthly")
+    strategy = FactorPortfolio(
+        constraints=Constraints(max_position=0.1, max_gross=1.0),
+        weighting="trailing_ic",
+        ic_window=4,
+        ic_min=3,
+    )
+    run(strategy, market, universe, cfg)
+    sessions = [d.session for d in strategy.decisions]
+    # One period per pair of consecutive decisions, each ending at the later one.
+    assert [(p.start, p.end) for p in strategy.period_ics] == list(itertools.pairwise(sessions))
+    for k, d in enumerate(strategy.decisions):
+        known = [p for p in strategy.period_ics if p.end <= d.session]
+        assert len(known) == k
+        expected = trailing_ic_weights(known, list(d.scores), 4, 3)
+        assert d.factor_weights == pytest.approx(expected)
+    assert not strategy.decisions[2].factor_weights  # fewer than 3 periods: equal
+    assert any(d.factor_weights for d in strategy.decisions)
+
+
+def test_period_ics_follow_a_stock_through_a_ticker_change() -> None:
+    from praxis.backtest.pit import PointInTime
+    from praxis.portfolio.strategy import Decision
+    from praxis.universe import Event
+
+    d0, mid, d1 = date(2024, 3, 1), date(2024, 3, 4), date(2024, 3, 5)
+    universe = Universe(
+        [Constituent(t, t, "1") for t in ("NEW", "B", "C")], date(2024, 12, 31),
+        [Event(mid, "rename", "OLD", "NEW", "", "test", "")],
+    )  # fmt: skip
+
+    def b(sym: str, d: date, close: float) -> Bar:
+        return Bar(sym, d, close, close, close, close, 1000.0, None, None, "test",
+                   calendar.session_close(d))  # fmt: skip
+
+    bars = [b("OLD", d0, 100), b("NEW", mid, 105), b("NEW", d1, 110),
+            b("B", d0, 100), b("B", mid, 103), b("B", d1, 105),
+            b("C", d0, 100), b("C", mid, 97), b("C", d1, 95)]  # fmt: skip
+    strategy = FactorPortfolio(weighting="trailing_ic")
+    strategy.decisions.append(Decision(d0, {}, {"f": {"OLD": 1.0, "B": -1.0, "C": 0.0}}, {}, {}))
+    strategy._record_period_ics(PointInTime(d1, universe, MemoryPrices(bars)))
+    # OLD (now NEW) +10%, B +5%, C -5%: rank IC 0.5 over all three. Dropping the
+    # renamed stock would leave two, too few for an IC.
+    [period] = strategy.period_ics
+    assert (period.start, period.end) == (d0, d1)
+    assert period.ics == pytest.approx({"f": 0.5})

@@ -37,7 +37,7 @@ from typing import Any
 
 from praxis import calendar
 from praxis.config import AlpacaKeys
-from praxis.store.prices import Bar, CorporateAction
+from praxis.store.prices import Bar, CorporateAction, OpeningAuction
 from praxis.timeutil import require_utc, utc_now
 
 DATA_URL = "https://data.alpaca.markets"
@@ -147,6 +147,36 @@ class AlpacaData:
                         out.setdefault(symbol, []).append(bar)
         return out
 
+    def opening_auctions(
+        self, symbols: Sequence[str], start: date, end: date
+    ) -> dict[str, list[OpeningAuction]]:
+        """Each session's opening-auction price over ``start..end``, read by ticker as it
+        traded on each date (like ``daily_bars``)."""
+        params = {
+            "symbols": ",".join(symbols),
+            "start": start.isoformat(),
+            "end": end_param(end, utc_now()),
+            "asof": "-",
+            "feed": self.feed,
+            "limit": "10000",
+            "sort": "asc",
+        }
+        best: dict[tuple[str, date], OpeningAuction] = {}
+        source = f"alpaca:{self.feed}:auction"
+        for page in self._pages("/v2/stocks/auctions", params):
+            for symbol, days in (page.get("auctions") or {}).items():
+                for day in days:
+                    a = parse_opening_auction(symbol, day, source)
+                    # A day may be split across pages: keep its largest print.
+                    if a is not None and (
+                        (symbol, a.session) not in best or a.size > best[symbol, a.session].size
+                    ):
+                        best[symbol, a.session] = a
+        out: dict[str, list[OpeningAuction]] = {s: [] for s in symbols}
+        for (symbol, _), a in sorted(best.items()):
+            out.setdefault(symbol, []).append(a)
+        return out
+
     def corporate_actions(
         self, symbols: Sequence[str], start: date, end: date
     ) -> list[CorporateAction]:
@@ -198,11 +228,16 @@ class AlpacaData:
         origin: str = "alpaca",
         record_date: date | None = None,
         payable_date: date | None = None,
+        priced_on: date | None = None,
     ) -> CorporateAction | None:
         """A spin-off as a cash distribution per ``parent`` share: ``ratio`` shares of
         ``new`` at its open on the ex-date. None, and listed in ``skipped``, if ``new`` has
-        no bar on the ex-date."""
-        session = calendar.session_on_or_after(ex)
+        no bar on the ex-date.
+
+        With ``priced_on`` (for a company that first traded after the ex-date), the open
+        that day values it, and the action is known only from then: it still applies on
+        the ex-date, but no decision before ``priced_on`` can see it."""
+        session = calendar.session_on_or_after(priced_on or ex)
         bars = self.daily_bars([new], session, session).get(new, [])
         first = next((b for b in bars if b.session == session), None)
         if first is None:
@@ -219,7 +254,7 @@ class AlpacaData:
             record_date=record_date,
             payable_date=payable_date,
             source=f"{origin}:spin_off:{new}:{ratio:g}x{first.open:g}",
-            available_at=_known_from(ex),
+            available_at=_known_from(max(ex, priced_on or ex)),
         )
 
 
@@ -229,9 +264,19 @@ def session_of(timestamp: str) -> date:
     return ts.astimezone(NEW_YORK).date()
 
 
+def _timestamp(text: str) -> datetime:
+    """A UTC time from an Alpaca trade timestamp, which may carry nanoseconds."""
+    stamp, _, rest = text.replace("Z", "").partition(".")
+    micros = (rest + "000000")[:6]
+    return datetime.fromisoformat(f"{stamp}.{micros}+00:00")
+
+
 def parse_bar(symbol: str, r: dict[str, Any], source: str) -> Bar | None:
     session = session_of(str(r["t"]))
     if not calendar.is_session(session):
+        return None
+    if float(r["v"]) <= 0 and not r.get("n"):
+        # No trades: the vendor carries a retired ticker's last price forward this way.
         return None
     return Bar(
         symbol=symbol,
@@ -245,6 +290,37 @@ def parse_bar(symbol: str, r: dict[str, Any], source: str) -> Bar | None:
         trade_count=int(r["n"]) if r.get("n") is not None else None,
         source=source,
         available_at=calendar.session_close(session),
+    )
+
+
+def parse_opening_auction(symbol: str, day: dict[str, Any], source: str) -> OpeningAuction | None:
+    """The opening auction of one day's record. The listing exchange prints its auction
+    with condition "O" and repeats it as its official open ("Q", same exchange, price and
+    size); other venues' "Q" prints are small lots. An "O" print confirmed that way is
+    taken, else the largest "O" print. Known from the print's own time."""
+    session = date.fromisoformat(str(day["d"]))
+    opening = day.get("o") or []
+    prints = [
+        p
+        for p in opening
+        if p.get("c") == "O" and float(p.get("p") or 0) > 0 and float(p.get("s") or 0) > 0
+    ]
+    if not prints or not calendar.is_session(session):
+        return None
+    official = {(q.get("x"), q.get("p"), q.get("s")) for q in opening if q.get("c") == "Q"}
+    confirmed = [p for p in prints if (p.get("x"), p.get("p"), p.get("s")) in official]
+    p = max(confirmed or prints, key=lambda p: (float(p["s"]), str(p.get("x", ""))))
+    known = calendar.session_open(session)
+    if p.get("t"):
+        known = max(known, _timestamp(str(p["t"])))
+    return OpeningAuction(
+        symbol=symbol,
+        session=session,
+        price=float(p["p"]),
+        size=float(p["s"]),
+        exchange=str(p.get("x", "")),
+        source=source,
+        available_at=known,
     )
 
 

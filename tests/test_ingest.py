@@ -6,6 +6,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from email.message import Message
 from pathlib import Path
@@ -14,11 +15,13 @@ from typing import Any, ClassVar
 import pytest
 
 from praxis import calendar, config
+from praxis.backtest.data import FAR_FUTURE
 from praxis.ingest import alpaca_bars, corrections
 from praxis.ingest.alpaca_bars import AlpacaData, http_fetch, parse_dividend, parse_split
 from praxis.store.coverage import price_coverage
-from praxis.store.prices import PriceStore
+from praxis.store.prices import PriceStore, apply_actions_to_holding
 from praxis.store.schema import connect
+from praxis.timeutil import to_iso
 from praxis.universe import Constituent, Event, Universe
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "jobs"))
@@ -194,6 +197,24 @@ def test_corrections_drop_vendor_records_and_value_spin_offs_at_the_open() -> No
         corrections.load("symbol,ex_date,drop_id,new_symbol,ratio,reason\nA,2020-01-02,x,B,,\n")
 
 
+def test_a_distribution_first_priced_after_its_ex_date_is_known_only_from_then() -> None:
+    ex, priced = date(2025, 1, 21), date(2025, 2, 5)
+    fixes = corrections.load(
+        "symbol,ex_date,drop_id,new_symbol,ratio,reason,priced_on\n"
+        "LEN,2025-01-21,,MRP.WI,0.5,first traded when-issued later,2025-02-05\n"
+    )
+    first = {**raw_bar(priced, 21.9), "o": 21.5}
+    fetch = FakeFetch({("/v2/stocks/bars", "MRP.WI"): [{"bars": {"MRP.WI": [first]}}]})
+    (got,) = corrections.apply([], fixes, AlpacaData(fetch), ["LEN"], ex, ex)
+    assert (got.symbol, got.ex_date, got.cash) == ("LEN", ex, 0.5 * 21.5)
+    assert got.available_at == calendar.session_open(priced)
+    with pytest.raises(ValueError, match="priced_on"):
+        corrections.load(
+            "symbol,ex_date,drop_id,new_symbol,ratio,reason,priced_on\n"
+            "LEN,2025-01-21,,MRP,0.5,r,2025-01-21\n"
+        )
+
+
 def _http_error(code: int) -> urllib.error.HTTPError:
     headers = Message()
     headers["Retry-After"] = "0"
@@ -365,3 +386,105 @@ def test_both_fetchers_retry_a_dropped_connection(
     assert alpaca_bars.http_fetch(AlpacaKeys("k", "s"))("/x", {}) == {"ok": 1}
     assert sec_facts.http_fetch("ua", min_interval=0)("https://x") == b'{"ok": 1}'
     assert len(calls) == 4
+
+
+def test_the_opening_auction_is_the_largest_opening_print() -> None:
+    day = {
+        "d": "2016-01-04",
+        "o": [
+            {"c": "O", "p": 136.26, "s": 5, "x": "P"},
+            {"c": "O", "p": 135.6, "s": 78925, "x": "N"},
+            {"c": "Q", "p": 999.0, "s": 10**9, "x": "N"},  # not an opening print
+        ],
+    }
+    a = alpaca_bars.parse_opening_auction("IBM", day, "alpaca:sip:auction")
+    assert a is not None
+    assert (a.price, a.exchange) == (135.6, "N")
+    assert a.available_at == calendar.session_open(date(2016, 1, 4))
+    assert alpaca_bars.parse_opening_auction("IBM", {"d": "2016-01-04", "o": []}, "s") is None
+    # Not a trading day.
+    assert alpaca_bars.parse_opening_auction("IBM", {**day, "d": "2016-01-02"}, "s") is None
+
+
+def test_auctions_are_read_by_ticker_at_the_time_and_merged_across_pages() -> None:
+    d = "2024-03-01"
+    small = {"d": d, "o": [{"c": "O", "p": 11.0, "s": 10, "x": "P"}]}
+    large = {"d": d, "o": [{"c": "O", "p": 11.05, "s": 900, "x": "Q"}]}
+    fetch = FakeFetch(
+        {("/v2/stocks/auctions", "PARA"): [{"auctions": {"PARA": [small]}},
+                                            {"auctions": {"PARA": [large]}}]}
+    )  # fmt: skip
+    got = AlpacaData(fetch).opening_auctions(["PARA"], date(2024, 3, 1), date(2024, 3, 1))
+    assert [(a.session, a.price) for a in got["PARA"]] == [(date(2024, 3, 1), 11.05)]
+    assert all(params["asof"] == "-" for _, params in fetch.calls)
+
+
+def test_a_revised_bar_keeps_the_version_it_replaces(tmp_path: Path) -> None:
+    store = PriceStore(connect(tmp_path / "p.sqlite"))
+    d = date(2024, 3, 1)
+    first = alpaca_bars.parse_bar("AAA", raw_bar(d, 10.0), "test")
+    assert first is not None
+    t1, t2 = datetime(2024, 3, 2, tzinfo=UTC), datetime(2024, 3, 9, tzinfo=UTC)
+    store.write_bars([first], t1)
+    store.write_bars([first], t2)  # unchanged: nothing kept
+    assert store.last_revised == 0
+    store.write_bars([replace(first, close=10.5)], t2)
+    assert store.last_revised == 1
+    assert store.revisions("AAA") == [(d, 10.0, to_iso(t2))]
+    (now,) = store.bars("AAA", d, d, FAR_FUTURE)
+    assert now.close == 10.5
+    # Two more revisions stamped the same second each keep their predecessor.
+    store.write_bars([replace(first, close=11.0, high=12.0)], t2)
+    store.write_bars([replace(first, close=12.0, high=12.0)], t2)
+    assert [c for _, c, _ in store.revisions("AAA")] == [10.0, 10.5, 11.0]
+
+
+def test_a_correction_can_restore_a_split_the_vendor_merged_into_one_number() -> None:
+    ex = date(2019, 6, 3)
+    fixes = corrections.load(
+        "symbol,ex_date,drop_id,new_symbol,ratio,reason\n"
+        "DD,2019-06-03,alpaca:v,,0.33333333,a 1-for-3 reverse split listed as 0.4725\n"
+        "DD,2019-06-03,,CTVA,1,one Corteva share per new share\n"
+    )
+    first = {**raw_bar(ex, 24.8), "o": 26.54}
+    fetch = FakeFetch({("/v2/stocks/bars", "CTVA"): [{"bars": {"CTVA": [first]}}]})
+    vendor = [parse_split({"id": "v", "symbol": "DD", "old_rate": 10000, "new_rate": 4725,
+                           "ex_date": "2019-06-03"})]  # fmt: skip
+    got = corrections.apply(vendor, fixes, AlpacaData(fetch), ["DD"], ex, ex)
+    assert sorted((a.id, a.kind, a.ratio, a.cash) for a in got) == [
+        ("correction:DD:2019-06-03:CTVA", "cash_dividend", None, 26.54),
+        ("correction:DD:2019-06-03:split", "split", pytest.approx(1 / 3), None),
+    ]
+    # The holding: three old shares become one, then 26.54 per new share.
+    assert apply_actions_to_holding(3.0, 0.0, got) == pytest.approx((1.0, 26.54))
+
+
+def test_reconciling_a_symbols_actions_drops_records_the_source_no_longer_lists() -> None:
+    store = PriceStore(connect(":memory:"))
+    ex, now = date(2024, 6, 14), datetime(2024, 7, 1, tzinfo=UTC)
+    old = [parse_dividend({"id": i, "symbol": "XEL", "rate": 0.5475, "ex_date": ex.isoformat()})
+           for i in ("a", "b")]  # fmt: skip
+    store.write_actions(old, now)  # a duplicate stored under a second id
+    other = parse_dividend({"id": "c", "symbol": "KO", "rate": 0.485, "ex_date": ex.isoformat()})
+    store.write_actions([other], now)
+    store.reconcile_actions(["XEL"], date(2024, 1, 1), date(2024, 12, 31), old[:1], now)
+    assert [a.id for a in store.actions("XEL", FAR_FUTURE)] == ["alpaca:a"]
+    assert [a.id for a in store.actions("KO", FAR_FUTURE)] == ["alpaca:c"]
+
+
+def test_the_auction_confirmed_as_the_official_open_is_taken_and_known_from_its_print() -> None:
+    day = {"d": "2024-03-01", "o": [
+        {"c": "O", "p": 186.5, "s": 900000, "t": "2024-03-01T14:30:00.5Z", "x": "Z"},
+        {"c": "O", "p": 185.87, "s": 122087, "t": "2024-03-01T14:30:01.0701696Z", "x": "N"},
+        {"c": "Q", "p": 185.87, "s": 122087, "t": "2024-03-01T14:30:01.0701696Z", "x": "N"},
+    ]}  # fmt: skip
+    a = alpaca_bars.parse_opening_auction("JPM", day, "test")
+    assert a is not None
+    assert (a.price, a.exchange) == (185.87, "N")  # not the larger unconfirmed print
+    assert a.available_at == datetime(2024, 3, 1, 14, 30, 1, 70169, tzinfo=UTC)
+
+
+def test_bars_with_no_trades_are_not_prices() -> None:
+    stale = {**raw_bar(date(2017, 9, 5), 66.65), "v": 0, "n": 0}
+    assert alpaca_bars.parse_bar("DOW", stale, "test") is None
+    assert alpaca_bars.parse_bar("DOW", raw_bar(date(2019, 4, 2), 56.25), "test") is not None

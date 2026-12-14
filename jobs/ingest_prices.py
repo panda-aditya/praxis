@@ -64,10 +64,9 @@ def ingest(
     end: date,
     batch: int = 50,
 ) -> dict[str, int]:
-    stats = {"bars": 0, "actions": 0, "rejected": 0, "fallback": 0, "empty": 0}
+    stats = {"bars": 0, "actions": 0, "rejected": 0, "fallback": 0, "empty": 0, "revised": 0}
     now = utc_now()
     fixes = corrections.load()
-    store.remove_actions(corrections.dropped_ids(fixes))
 
     def keep(bars: list[Bar]) -> list[Bar]:
         good = [b for b in bars if bar_problem(b) is None]
@@ -102,8 +101,10 @@ def ingest(
             if not bars:
                 stats["empty"] += 1
             stats["bars"] += store.write_bars(bars, now)
+            stats["revised"] += store.last_revised
         acts = corrections.apply(acts, fixes, source, chunk, start, end)
-        stats["actions"] += store.write_actions(_dedupe(acts), now)
+        # The chunk's actions in range are replaced as a whole, after the fetch succeeded.
+        stats["actions"] += store.reconcile_actions(chunk, start, end, _dedupe(acts), now)
         print(f"  {min(i + batch, len(tickers))}/{len(tickers)} tickers", flush=True)
     return stats
 
@@ -144,7 +145,8 @@ def main() -> None:
         print(
             f"wrote {stats['bars']:,} bars and {stats['actions']:,} corporate actions; "
             f"{stats['fallback']} tickers filled from a later ticker, {stats['empty']} with "
-            f"no bars, {stats['rejected']} bars rejected, {len(source.skipped)} skipped"
+            f"no bars, {stats['rejected']} bars rejected, {len(source.skipped)} skipped; "
+            f"{stats['revised']} stored bars revised by the source (earlier versions kept)"
         )
         for line in source.skipped:
             if line.startswith("spin-off"):

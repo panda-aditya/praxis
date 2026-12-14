@@ -10,6 +10,13 @@ so a backtest can ask "what was known at time T?" without seeing later informati
 - ``sec_filings``: each 10-K and 10-Q, with EDGAR's acceptance time and the SIC code from its
   header. Usable from the first session close after acceptance
   (``praxis.calendar.first_close_after``).
+- ``opening_auctions``: each session's opening-auction price (the largest opening print,
+  the listing exchange's auction), which is what an opening order fills at. Knowable at the
+  open.
+- ``bar_revisions``: when the vendor revises a stored bar, the version it replaces, with
+  when it was replaced. Reads use the current version, which is what a replay of the
+  past sees too: research treats the vendor's latest data as known at each close (a
+  stated limitation); the earlier versions are there to audit what changed.
 - ``sec_facts``: XBRL facts, each carrying its filing's ``available_at``. A restated value
   arrives in a later filing as a new row; the original is kept.
 
@@ -92,6 +99,43 @@ MIGRATIONS: tuple[str, ...] = (
         PRIMARY KEY (cik, namespace, tag, unit, start, end, accn)
     ) WITHOUT ROWID;
     CREATE INDEX sec_facts_by_available ON sec_facts (cik, available_at);
+    """,
+    # 3: opening-auction prices, and every earlier version of a revised bar
+    """
+    CREATE TABLE opening_auctions (
+        symbol        TEXT NOT NULL,
+        session       TEXT NOT NULL,
+        price         REAL NOT NULL CHECK (price > 0),
+        size          REAL NOT NULL,
+        exchange      TEXT NOT NULL,
+        source        TEXT NOT NULL,
+        available_at  TEXT NOT NULL,
+        ingested_at   TEXT NOT NULL,
+        PRIMARY KEY (symbol, session)
+    ) WITHOUT ROWID;
+
+    CREATE TABLE bar_revisions (
+        revision      INTEGER PRIMARY KEY,  -- order of replacement
+        symbol        TEXT NOT NULL,
+        session       TEXT NOT NULL,
+        open          REAL NOT NULL,
+        high          REAL NOT NULL,
+        low           REAL NOT NULL,
+        close         REAL NOT NULL,
+        volume        REAL NOT NULL,
+        vwap          REAL,
+        trade_count   INTEGER,
+        source        TEXT NOT NULL,
+        available_at  TEXT NOT NULL,
+        ingested_at   TEXT NOT NULL,
+        replaced_at   TEXT NOT NULL
+    );
+    CREATE INDEX bar_revisions_by_bar ON bar_revisions (symbol, session);
+    """,
+    # 4: drop bars with no trades. The vendor carries a retired ticker's last price
+    # forward as zero-volume bars until the ticker is reused; they are not prices.
+    """
+    DELETE FROM bars WHERE volume <= 0 AND (trade_count IS NULL OR trade_count = 0);
     """,
 )
 

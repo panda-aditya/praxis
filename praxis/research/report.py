@@ -51,10 +51,11 @@ def holding_return(
         return None
     shares, cash, price = 1.0, 0.0, first.close
     for d in calendar.sessions(calendar.next_session(start), end):
-        for old, new in universe.renames_on(d):
-            if old == ticker:
-                ticker = new
-        acts = [a for a in market.actions_on(d) if a.symbol == ticker]
+        renamed = dict(universe.renames_on(d))
+        ticker = renamed.get(ticker, ticker)
+        # As in the backtester: an action filed under the old ticker on the day of a
+        # ticker change (a spin-off on the day of a new name) is the holding's.
+        acts = [a for a in market.actions_on(d) if renamed.get(a.symbol, a.symbol) == ticker]
         if acts:
             before = shares
             shares, cash = apply_actions_to_holding(shares, cash, acts)
@@ -101,6 +102,15 @@ def forward_returns(
     return out
 
 
+GROSS_PROFIT_NOTE = (
+    "gross_profitability is defined only for companies that report a cost of revenue or "
+    "gross profit. Banks, insurers, utilities, telecoms, railroads, REITs and hospital "
+    "operators mostly report operating costs by type instead, so the factor is missing "
+    "for them by construction (about 72% coverage outside financials). The portfolio "
+    "still scores those stocks: a stock needs 3 of the 8 factors."
+)
+
+
 @dataclass
 class FactorResearch:
     dates: list[date]
@@ -136,7 +146,10 @@ class FactorResearch:
                 total = sum(len(self.members[d]) for d in panel)
                 coverage.append(f"| {name} | {scored / total:.0%} |")
         lines += ["", "## Coverage (scored member-months)", "", "| factor | share |", "|---|---|"]
-        return "\n".join(lines + coverage) + "\n"
+        lines += coverage
+        if "gross_profitability" in self.scores:
+            lines += ["", GROSS_PROFIT_NOTE]
+        return "\n".join(lines) + "\n"
 
 
 def research(

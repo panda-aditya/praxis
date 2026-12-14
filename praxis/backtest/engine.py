@@ -11,8 +11,8 @@ Each session runs in the order the market does:
 2. **Fills.** Orders decided at the previous close are limit-on-open orders at a
    protection price. Each fills at the opening price if that is within its limit, and
    otherwise does not fill at all. Costs (half-spread plus slippage) are charged on the
-   traded notional. The open is the bar's first trade, not the primary-exchange opening
-   auction print, which is a known approximation.
+   traded notional. The opening price is the opening-auction price, which is what an
+   opening order fills at, where the store has it; otherwise the bar's first trade.
 3. **Close.** Holdings are valued at closes known by the close; a holding with no bar
    keeps its last price. On a rebalance session, a holding with no bar that session is
    closed at its last price (the delisting policy), with costs, before the day is booked.
@@ -31,7 +31,7 @@ import json
 import math
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field, replace
-from datetime import date
+from datetime import date, datetime
 
 from praxis import calendar
 from praxis.backtest.costs import CostModel, Side, fills, protection_price
@@ -169,6 +169,9 @@ def run(
     last_bar_on: dict[str, date] = {}
     pending: list[Order] = []
     prev: date | None = None
+    # Distributions whose value is known only after their ex-date (a spin-off that first
+    # trades later): (known from, symbol, cash owed), fixed by the ex-date holding.
+    owed: list[tuple[datetime, str, float]] = []
 
     for i, d in enumerate(sessions):
         nxt = sessions[i + 1] if i + 1 < len(sessions) else None
@@ -193,13 +196,27 @@ def run(
             # An action filed under the old ticker on the day of a ticker change (a
             # spin-off on the day the parent takes its new name) is the holding's action.
             by_symbol[renamed.get(a.symbol, a.symbol)].append(a)
+        opens = calendar.session_open(d)
+        for _, sym, amount in [o for o in owed if o[0] <= opens]:
+            cash += amount
+            dividends += amount
+            result.events.append(Event(d, sym, "distribution settled", f"{amount:.2f}"))
+        owed = [o for o in owed if o[0] > opens]
         for sym in sorted(by_symbol):
             acts = by_symbol[sym]
+            # A distribution not yet valued at this open belongs to today's holders but
+            # cannot be counted until its value is known.
+            late = [a for a in acts if a.kind == "cash_dividend" and a.available_at > opens]
+            acts = [a for a in acts if a not in late]
             held = shares.get(sym)
             if held:
                 new_shares, new_cash = apply_actions_to_holding(held, cash, acts)
                 dividends += new_cash - cash
                 shares[sym], cash = new_shares, new_cash
+                for a in late:
+                    assert a.cash is not None
+                    owed.append((a.available_at, sym, shares[sym] * a.cash))
+                    result.events.append(Event(d, sym, "distribution owed", f"{a.cash}"))
             r = math.prod(a.ratio or 1.0 for a in acts if a.kind == "split")
             if held and r != 1.0:
                 last_price[sym] /= r
@@ -231,14 +248,14 @@ def run(
                     Unfilled(d, o.symbol, o.side, o.quantity, o.limit, "no bar", None)
                 )
                 continue
-            if not fills(o.side, o.limit, bar.open):
+            px = market.open_price(o.symbol, d) or bar.open
+            if not fills(o.side, o.limit, px):
                 result.unfilled.append(
-                    Unfilled(d, o.symbol, o.side, o.quantity, o.limit, "open beyond limit",
-                             bar.open)
-                )  # fmt: skip
+                    Unfilled(d, o.symbol, o.side, o.quantity, o.limit, "open beyond limit", px)
+                )
                 continue
             signed = o.quantity if o.side == "buy" else -o.quantity
-            notional = signed * bar.open
+            notional = signed * px
             cost = config.costs.trade_cost(notional)
             cash -= notional + cost
             trading += cost
@@ -246,7 +263,7 @@ def run(
             shares[o.symbol] = shares.get(o.symbol, 0.0) + signed
             if abs(shares[o.symbol]) < 1e-12:
                 del shares[o.symbol]
-            result.fills.append(Fill(d, o.symbol, o.side, o.quantity, bar.open, cost))
+            result.fills.append(Fill(d, o.symbol, o.side, o.quantity, px, cost))
         pending = []
 
         # 3. Close: value holdings at closes known by the close.
