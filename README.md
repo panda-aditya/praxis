@@ -39,9 +39,8 @@ A deflated Sharpe ratio below 0.95 means the result can't be told apart from the
 
 Also in the repository, for work after the first release:
 
-- **Filing text.** The MD&A and Risk Factors of every member's 10-K and 10-Q, scored sentence by sentence with FinBERT on CPU; tone, its change since the previous filing, and how much Risk Factors changed, each usable from the first close after acceptance.
+- **Filing text.** The MD&A and Risk Factors of every member's 10-K and 10-Q, scored sentence by sentence with FinBERT; tone, its change since the previous filing, and how much Risk Factors changed, each usable from the first close after acceptance.
 - **Order-book replay.** Fulcrum's order book, matching engine and LOBSTER replay, driven from Python, with a strategy's own orders holding a virtual place in the queue so they never change the historical book.
-- **Crypto order-book recorder.** Binance's public price-level book updates (every 100 ms) and trades for BTCUSDT and ETHUSDT, with the book snapshots they start from, recorded to hourly files. Every update's ids are checked against the one before, so a lost update is detected exactly and marked, and the book is rebuilt from a new snapshot; a checker rebuilds the books from a recording. The data is price levels, not individual orders, so queue position in later simulations is modelled, not observed ([`praxis/crypto/`](praxis/crypto/), [`deploy/recorder/`](deploy/recorder/)).
 
 ## Running it
 
