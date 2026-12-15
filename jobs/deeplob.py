@@ -16,6 +16,7 @@ import argparse
 import json
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -82,9 +83,37 @@ def main() -> None:
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
 
+    # Memory: all 110 stock-days at once are far beyond a laptop, so only the training
+    # and validation days are kept prepared (with one label array per horizon); every
+    # test stock-day is loaded, scored for all horizons and dropped. The order of days,
+    # batches and seeds is the same as holding everything at once.
     all_days = days(args.itch)
     split = {d: split_of(d) for d in all_days}
-    st = {(s, d): cached_states(args.itch, args.states, d, s) for s in SYMBOLS for d in all_days}
+
+    def load(s: str, d: Any) -> F.States:
+        return cached_states(args.itch, args.states, d, s)
+
+    fit_days = [d for d in all_days if split[d] != "test"]
+    train_days = [d for d in all_days if split[d] == "train"]
+    thr: dict[tuple[str, int], float] = {}
+    base: dict[tuple[str, Any], D.Day] = {}
+    ys: dict[int, dict[tuple[str, Any], np.ndarray]] = {k: {} for k in HORIZONS}
+    for s in SYMBOLS:
+        mv: dict[Any, dict[int, np.ndarray]] = {}
+        for d in fit_days:
+            st = load(s, d)
+            mid, valid = F.mid(st), F.two_sided(st)
+            mv[d] = {k: moves(mid, valid, k) for k in HORIZONS}
+            base[s, d] = D.prepare(st, np.full(len(mid), -1, dtype=np.int8))
+            del st
+        for k in HORIZONS:
+            thr[s, k] = threshold([mv[d][k] for d in train_days])
+            for d in fit_days:
+                ys[k][s, d] = classes(mv[d][k], thr[s, k])
+        del mv
+        print(f"{s}: training and validation days prepared ({time.perf_counter() - t0:.0f}s)",
+              flush=True)  # fmt: skip
+
     result: dict[str, Any] = {
         "device": args.device,
         "gpu": torch.cuda.get_device_name(0) if args.device == "cuda" else None,
@@ -92,19 +121,15 @@ def main() -> None:
         "eval_every": EVAL_EVERY,
         "horizons": {},
     }
+    nets: dict[int, Any] = {}
+    order = [(s, d) for s in SYMBOLS for d in all_days]
     for k in HORIZONS:
-        labelled: dict[tuple[str, Any], D.Day] = {}
-        ys: dict[tuple[str, Any], np.ndarray] = {}
-        for s in SYMBOLS:
-            mv = {d: moves(F.mid(st[s, d]), F.two_sided(st[s, d]), k) for d in all_days}
-            thr = threshold([mv[d] for d in all_days if split[d] == "train"])
-            for d in all_days:
-                ys[s, d] = classes(mv[d], thr)
-                labelled[s, d] = D.prepare(st[s, d], ys[s, d])
-        keys = {p: [key for key in labelled if split[key[1]] == p] for p in set(split.values())}
-        tr_days = [labelled[key] for key in keys["train"]]
+        labelled = {key: replace(base[key], y=ys[k][key]) for key in base}
+        tr_days = [labelled[key] for key in order if key in labelled and split[key[1]] == "train"]
         tr_idx = [D.anchors(dd, SUBSAMPLE) for dd in tr_days]
-        va_days = [labelled[key] for key in keys.get("validation", [])]
+        va_days = [
+            labelled[key] for key in order if key in labelled and split[key[1]] == "validation"
+        ]
         va_idx = [D.anchors(dd, SUBSAMPLE) for dd in va_days]
 
         torch.manual_seed(D.SEED + k)
@@ -129,44 +154,52 @@ def main() -> None:
         net.load_state_dict(best_state)
         args.models.mkdir(parents=True, exist_ok=True)
         torch.save(best_state, args.models / f"deeplob_k{k}.pt")
-
-        per_stock: dict[str, Any] = {}
-        for s in SYMBOLS:
-            train = [d for d in all_days if split[d] == "train"]
-            feats = {d: F.features(st[s, d]) for d in all_days}
-            x_tr, y_tr = stack([feats[d] for d in train], [ys[s, d] for d in train], SUBSAMPLE)
-            base: list[Logistic | Boosted] = [
-                Logistic().fit(x_tr, y_tr),
-                Boosted().fit(x_tr, y_tr),
-            ]
-            maj = majority(y_tr)
-            y_all, p_net = [], []
-            p_base: list[list[np.ndarray]] = [[], []]
-            for d in all_days:
-                if split[d] != "test":
-                    continue
-                day = labelled[s, d]
-                idx = D.anchors(day, EVAL_EVERY)
-                ok = np.isfinite(feats[d][idx]).all(axis=1)
-                idx = idx[ok]
-                y_all.append(day.y[idx])
-                p_net.append(predict(net, day, idx, args.device))
-                for i, m in enumerate(base):
-                    p_base[i].append(m.predict(feats[d][idx]))
-            yy = np.concatenate(y_all)
-            per_stock[s] = {
-                "majority": score(yy, np.full(len(yy), maj)).as_dict(),
-                "logistic": score(yy, np.concatenate(p_base[0])).as_dict(),
-                "boosted_trees": score(yy, np.concatenate(p_base[1])).as_dict(),
-                "deeplob": score(yy, np.concatenate(p_net)).as_dict(),
-            }
+        nets[k] = net
         result["horizons"][str(k)] = {
             "epochs": history,
             "best_validation_loss": best,
             "train_anchors": int(sum(len(i) for i in tr_idx)),
-            "test": per_stock,
+            "test": {},
         }
-        print(f"k={k} scored ({time.perf_counter() - t0:.0f}s)", flush=True)
+        del labelled, tr_days, va_days, tr_idx, va_idx
+    del base
+
+    for s in SYMBOLS:
+        feats = {d: F.features(load(s, d)) for d in train_days}
+        models: dict[int, tuple[list[Logistic | Boosted], int]] = {}
+        for k in HORIZONS:
+            x_tr, y_tr = stack([feats[d] for d in train_days],
+                               [ys[k][s, d] for d in train_days], SUBSAMPLE)  # fmt: skip
+            models[k] = ([Logistic().fit(x_tr, y_tr), Boosted().fit(x_tr, y_tr)], majority(y_tr))
+        del feats
+        y_all: dict[int, list[np.ndarray]] = {k: [] for k in HORIZONS}
+        p_net: dict[int, list[np.ndarray]] = {k: [] for k in HORIZONS}
+        p_base: dict[int, list[list[np.ndarray]]] = {k: [[], []] for k in HORIZONS}
+        for d in all_days:
+            if split[d] != "test":
+                continue
+            st = load(s, d)
+            f_d = F.features(st)
+            mid, valid = F.mid(st), F.two_sided(st)
+            for k in HORIZONS:
+                day = D.prepare(st, classes(moves(mid, valid, k), thr[s, k]))
+                idx = D.anchors(day, EVAL_EVERY)
+                idx = idx[np.isfinite(f_d[idx]).all(axis=1)]
+                y_all[k].append(day.y[idx])
+                p_net[k].append(predict(nets[k], day, idx, args.device))
+                for i, m in enumerate(models[k][0]):
+                    p_base[k][i].append(m.predict(f_d[idx]))
+                del day
+            del st, f_d
+        for k in HORIZONS:
+            yy = np.concatenate(y_all[k])
+            result["horizons"][str(k)]["test"][s] = {
+                "majority": score(yy, np.full(len(yy), models[k][1])).as_dict(),
+                "logistic": score(yy, np.concatenate(p_base[k][0])).as_dict(),
+                "boosted_trees": score(yy, np.concatenate(p_base[k][1])).as_dict(),
+                "deeplob": score(yy, np.concatenate(p_net[k])).as_dict(),
+            }
+        print(f"{s} scored ({time.perf_counter() - t0:.0f}s)", flush=True)
     result["seconds"] = round(time.perf_counter() - t0)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.with_suffix(".json").write_text(
