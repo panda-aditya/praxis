@@ -297,16 +297,18 @@ export default function Page() {
                 <b>Trading.</b> After each close a scheduled job sizes the book in whole shares, checks every order
                 through{" "}
                 <a className="underline" href="https://fulcrum.adityapanda.dev/">Fulcrum</a>&apos;s C++ risk engine, journals
-                it, and sends it as a limit order for the next opening auction. Each order is sent exactly once, and
+                it, and sends it before the next open as a limit order at the checked price, good for that day. Each
+                order is sent exactly once, and
                 every position is reconciled the next day. Anything unexplained stops trading until a person looks.
               </p>
               <p>
                 <b>Limits.</b> Free data only: prices from Alpaca from 2016, filings from SEC EDGAR. The backtest
                 fills an order at the opening-auction price when that price is inside the order&apos;s limit, and the
-                paper account simulates its fills too, so neither tests a real place in the queue. The paper account
-                treats an opening-auction order as a market order at the opening quote, cancels it 30 seconds after the
-                open, and decides at random whether and how much it fills, so many orders go unfilled where a real
-                account would fill them in the auction. The backtest sends a
+                paper account simulates its fills too, so neither tests a real place in the queue. Until 15 December
+                2026 the paper account was sent opening-auction orders, which it fills at random and cancels 30
+                seconds after the open: the first session filled 14 of 88. From 16 December it gets day limit orders
+                at the same prices, which can fill at the quote whenever it is inside the limit during the session, or
+                partly, or not at all. The backtest sends a
                 long-to-short flip as one order and leaves a missed order until the next rebalance; the paper account
                 flips over two sessions and tops missed orders up for five. See the{" "}
                 <a className="underline" href={`${BLOB}/README.md`} target="_blank" rel="noopener noreferrer">

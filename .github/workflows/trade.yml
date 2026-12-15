@@ -1,8 +1,9 @@
 name: Trade
 
 # The daily live job against the Alpaca paper account. It runs at 01:30 UTC, Tuesday to
-# Saturday: 20:30 or 21:30 New York time after each weekday session, inside the window in
-# which Alpaca accepts orders for the next opening auction (19:00 to 09:28 New York time).
+# Saturday: 20:30 or 21:30 New York time after each weekday session, inside the job's order
+# window (19:00 to 09:28 New York time), so the day limit orders it sends are in before
+# the next session's open.
 #
 # Scheduled runs are dry runs (risk-checked, printed, nothing sent or journalled) until
 # the repository variable PRAXIS_LIVE is set to "true".

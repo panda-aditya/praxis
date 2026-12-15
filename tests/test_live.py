@@ -27,8 +27,16 @@ from praxis.live.broker import (
     Position,
     parse_position,
 )
-from praxis.live.journal import Journal, JournalError, client_order_id
-from praxis.live.orders import Planned, RunError, check_worst_case, plan, target_shares
+from praxis.live.journal import Event, Journal, JournalError, client_order_id
+from praxis.live.orders import (
+    Planned,
+    RunError,
+    check_worst_case,
+    intent_time_in_force,
+    order_mismatch,
+    plan,
+    target_shares,
+)
 from praxis.live.record import live_record
 from praxis.live.run_day import (
     LiveConfig,
@@ -102,7 +110,7 @@ class FakeBroker:
             filled_qty=Decimal(0),
             filled_avg_price=None,
             limit_price=order.limit_price,
-            time_in_force="opg",
+            time_in_force=order.time_in_force,
             type="limit",
             status="accepted",
             submitted_at=MONDAY_EVENING,
@@ -264,7 +272,7 @@ def test_sessions_and_the_opening_auction_window() -> None:
 
 
 def test_a_real_run_outside_the_window_is_refused(journal: Journal) -> None:
-    with pytest.raises(RunError, match="outside the opening-auction order window"):
+    with pytest.raises(RunError, match="outside the order window"):
         go(
             FakeBroker(),
             journal,
@@ -319,7 +327,7 @@ def test_the_batch_is_journalled_and_saved_before_anything_is_sent(journal: Jour
     assert out.sent == 4
     sent = broker.book[client_order_id(TUESDAY, "BBB", "sell")]
     assert (sent.qty, sent.limit_price) == (Decimal(40), Decimal("47.50"))
-    assert sent.time_in_force == "opg"
+    assert sent.time_in_force == "day"
     assert kinds(journal) == (
         ["run_started", "positions", "targets"]
         + ["intent"] * 4
@@ -589,7 +597,7 @@ def test_a_duplicate_refusal_is_treated_as_already_sent(journal: Journal) -> Non
 
 def _one_order(cid: str) -> dict[str, BrokerOrder]:
     other = FakeBroker()
-    other.submit(NewOrder(cid, "AAA", "buy", 20, Decimal("105.00")))
+    other.submit(NewOrder(cid, "AAA", "buy", 20, Decimal("105.00"), "day"))
     return other.book
 
 
@@ -1130,3 +1138,41 @@ def test_an_order_skipped_on_a_retry_is_sent_by_a_later_backup_run(journal: Jour
     assert out.retry
     assert len(broker.book) == 4
     assert journal.session_finished(TUESDAY)
+
+
+def test_an_intent_from_before_day_orders_is_still_checked_as_opg(journal: Journal) -> None:
+    broker = crashed_batch(journal)
+    intents = [e for e in journal.events() if e.kind == "intent"]
+    assert {e["time_in_force"] for e in intents} == {"day"}
+    placed = broker.book[intents[0]["client_order_id"]]
+    assert placed.time_in_force == "day"
+    assert order_mismatch(placed, intents[0]) is None
+    # an intent journalled before day orders carries no time in force: it was opg
+    old = Event(0, "intent", "", {k: v for k, v in intents[0].data.items()
+                                  if k != "time_in_force"})  # fmt: skip
+    assert intent_time_in_force(old) == "opg"
+    assert order_mismatch(placed, old) is not None
+    assert order_mismatch(replace(placed, time_in_force="opg"), old) is None
+
+
+def test_an_earlier_order_still_open_stops_the_run_before_the_journal(journal: Journal) -> None:
+    broker = FakeBroker()
+    go(broker, journal, FakeSource(WEIGHTS, CLOSES))
+    # Tuesday's day orders, one still reported open at Tuesday evening's run
+    broker.auction()
+    late = client_order_id(TUESDAY, "AAA", "buy")
+    broker.book[late] = replace(broker.book[late], status="partially_filled")
+    events = len(journal.events())
+    wednesday_evening = MONDAY_EVENING + timedelta(days=1)
+    with pytest.raises(RunError, match="still open at the broker"):
+        go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=wednesday_evening)
+    assert len(journal.events()) == events
+    assert journal.unresolved_failure() is None
+
+
+def test_an_order_with_extended_hours_does_not_match_its_intent(journal: Journal) -> None:
+    broker = crashed_batch(journal)
+    intent = next(e for e in journal.events() if e.kind == "intent")
+    placed = broker.book[intent["client_order_id"]]
+    assert order_mismatch(placed, intent) is None
+    assert order_mismatch(replace(placed, extended_hours=True), intent) is not None

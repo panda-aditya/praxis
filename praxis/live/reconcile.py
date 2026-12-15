@@ -2,7 +2,7 @@
 was sent.
 
 Each run records every broker position (the ``positions`` baseline) before it plans. The
-next run, after that trade session's opening auction, checks the whole account: every
+next run, after that trade session's close, checks the whole account: every
 position must equal its baseline plus the signed fills of the session's approved orders.
 Each order must also match its intent in full, be finished (filled, expired, cancelled),
 fill no more than its quantity and at a price inside its limit. Any difference, any
@@ -24,7 +24,7 @@ from praxis.live.broker import Broker
 from praxis.live.journal import Journal
 from praxis.live.orders import RunError, order_mismatch
 
-# How an opening-auction order may end: filled, or not (in full or in part) and then
+# How a day or opening-auction order may end: filled, or not (in full or in part) and then
 # cancelled or expired by the broker. Anything else (rejected, replaced, ...) is a
 # difference for a person to look at.
 SETTLED = frozenset({"filled", "canceled", "expired", "done_for_day"})

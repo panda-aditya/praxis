@@ -83,6 +83,7 @@ class BrokerOrder:
     type: str
     status: str  # new, accepted, filled, partially_filled, canceled, expired, rejected, ...
     submitted_at: datetime | None
+    extended_hours: bool = False
 
     @property
     def is_open(self) -> bool:
@@ -97,14 +98,20 @@ OPEN_STATUSES = frozenset(
 
 @dataclass(frozen=True)
 class NewOrder:
-    """A limit-on-open order, as sent. ``limit_price`` is the risk-checked protection
-    price and ``client_order_id`` is deterministic, so a resend is refused."""
+    """A limit order, as sent. ``limit_price`` is the risk-checked protection price and
+    ``client_order_id`` is deterministic, so a resend is refused. ``time_in_force`` is
+    ``day`` (from 16 December 2026) or ``opg`` (the opening auction only, before)."""
 
     client_order_id: str
     symbol: str
     side: Side
     qty: int
     limit_price: Decimal
+    time_in_force: str
+
+    def __post_init__(self) -> None:
+        if self.time_in_force not in ("day", "opg"):
+            raise ValueError(f"time in force {self.time_in_force!r} is not day or opg")
 
 
 class Broker(Protocol):
@@ -150,6 +157,7 @@ def parse_order(r: dict[str, Any]) -> BrokerOrder:
         type=r.get("type") or r.get("order_type") or "",
         status=r["status"],
         submitted_at=parse_time(r["submitted_at"]) if r.get("submitted_at") else None,
+        extended_hours=bool(r.get("extended_hours", False)),
     )
 
 
@@ -306,7 +314,8 @@ class AlpacaPaperBroker:
                 "qty": str(order.qty),
                 "side": order.side,
                 "type": "limit",
-                "time_in_force": "opg",
+                "time_in_force": order.time_in_force,
+                "extended_hours": False,
                 "limit_price": str(order.limit_price),
                 "client_order_id": order.client_order_id,
             },

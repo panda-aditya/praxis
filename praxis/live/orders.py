@@ -3,12 +3,12 @@
 :func:`plan` turns target shares into whole-share orders against the broker's positions.
 Every planned order goes through Fulcrum (:class:`praxis.risk.RiskGate`), every intent
 is journalled and the batch is closed with an ``intents_recorded`` marker before anything
-is sent; :func:`send_batch` then sends the approved ones as limit-on-open orders at the
-checked protection price. Each ``client_order_id`` is deterministic, so a resend of the
-same order is refused by the broker as a duplicate.
+is sent; :func:`send_batch` then sends the approved ones as day limit orders at the
+checked protection price (:data:`TIME_IN_FORCE`). Each ``client_order_id`` is
+deterministic, so a resend of the same order is refused by the broker as a duplicate.
 
 Before the first send, every intent is looked up at the broker and any order it already
-has must match the intent in full (symbol, side, quantity, limit price, limit-on-open);
+has must match the intent in full (symbol, side, quantity, limit price, time in force);
 one mismatch stops the batch before anything is sent. On a retry, each missing order is
 checked by Fulcrum again against the account as it is now, at the same limit price, and
 the order window is checked again before each send.
@@ -39,6 +39,13 @@ from praxis.live.broker import (
 )
 from praxis.live.journal import Event, Journal, client_order_id
 from praxis.risk import Checked, OrderRequest, RiskGate
+
+# Day limit orders from 16 December 2026. Sent before the open, they can fill at the open
+# or later that session, never beyond the checked limit. The paper account fills
+# opening-auction (``opg``) orders at random and cancels them 30 seconds after the open,
+# so the paper book lagged its targets by days; a real account would fill them in the
+# auction. Intents journalled before the change carry no time in force and were ``opg``.
+TIME_IN_FORCE = "day"
 
 
 class RunError(RuntimeError):
@@ -225,6 +232,7 @@ def _intent_data(
         "position": p.position,
         "target": p.target,
         "reference_price": str(p.reference_price),
+        "time_in_force": TIME_IN_FORCE,
         "risk": {
             "approved": c.approved,
             "reason": c.reason,
@@ -352,7 +360,8 @@ def send_batch(
         if now() >= deadline:
             raise RunError(f"{cid}: the order window closed before it was sent")
         new = NewOrder(cid, intent["symbol"], intent["side"], intent["qty"],
-                       Decimal(intent["risk"]["limit_price"]))  # fmt: skip
+                       Decimal(intent["risk"]["limit_price"]),
+                       intent_time_in_force(intent))  # fmt: skip
         try:
             placed = broker.submit(new)
             sent += 1
@@ -491,6 +500,12 @@ def finish_cancel(
     return filled
 
 
+def intent_time_in_force(intent: Event) -> str:
+    """The time in force an intent was sent with: as journalled, or ``opg`` for intents
+    journalled before it was recorded."""
+    return str(intent.get("time_in_force", "opg"))
+
+
 def order_mismatch(order: BrokerOrder, intent: Event) -> str | None:
     """How the broker's order differs from the journalled intent, if it does."""
     want = (
@@ -498,11 +513,12 @@ def order_mismatch(order: BrokerOrder, intent: Event) -> str | None:
         intent["side"],
         Decimal(intent["qty"]),
         Decimal(intent["risk"]["limit_price"]),
-        "opg",
+        intent_time_in_force(intent),
         "limit",
+        False,
     )
     have = (order.symbol, order.side, order.qty, order.limit_price, order.time_in_force,
-            order.type)  # fmt: skip
+            order.type, order.extended_hours)  # fmt: skip
     if have == want:
         return None
     return (

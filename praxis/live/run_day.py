@@ -1,7 +1,7 @@
 """The daily live job, run after the close against the Alpaca **paper** account.
 
 One run, for the session that has just closed (the *decision session*) and the session
-whose opening auction the orders go to (the *trade session*). One run at a time: a lock
+the orders trade in from its open (the *trade session*). One run at a time: a lock
 next to the journal refuses a second.
 
 1. Refuse to start while an earlier run is unresolved (it failed or never finished) and
@@ -19,13 +19,14 @@ next to the journal refuses a second.
    and the second leg of a flip are completed. Diff against positions, skip what cannot
    be traded (a split at the open, a short the broker will not lend), run every order
    through Fulcrum, check the worst-case book and buying power, journal the batch, push
-   the journal, then send the approved orders as limit-on-open orders at the checked
+   the journal, then send the approved orders as day limit orders at the checked
    protection price, checking the order window before each send.
 
 A dry run does steps 3-4 up to and including the risk checks, prints the orders and writes
-and sends nothing. Alpaca takes opening-auction orders from 19:00 New York time until
-09:28 on the trade session; a real run outside that window is refused, and no order is
-sent within a minute of its close.
+and sends nothing. Orders are sent between 19:00 New York time and 09:28 on the trade
+session, so they are in before its open (the window Alpaca takes opening-auction orders
+in, kept for day orders); a real run outside that window is refused, and no order is sent
+within a minute of its close.
 """
 
 from __future__ import annotations
@@ -226,7 +227,7 @@ def _start(
         return Outcome(run_id, decision, trade, [], [], 0, True)
     if not dry_run and not in_order_window(now, decision, trade):
         raise RunError(
-            f"{now:%Y-%m-%d %H:%M} UTC is outside the opening-auction order window for "
+            f"{now:%Y-%m-%d %H:%M} UTC is outside the order window for "
             f"{trade} (19:00 New York on {decision} to 09:27 on {trade})"
         )
     if acknowledge is not None and not RUN_ID.fullmatch(acknowledge):
@@ -245,6 +246,23 @@ def _start(
             )
 
     if not dry_run:
+        # A day order ends at 16:00 New York time, but the broker can report its final
+        # status late. An earlier session's order of ours still open stops the run here, before
+        # anything is journalled, so no failure is recorded and a backup run that night
+        # checks again; reconciliation would otherwise fail the run and block trading.
+        late = [
+            o
+            for o in broker.orders(status="open")
+            if o.is_open
+            and o.client_order_id.startswith("px-")
+            and not o.client_order_id.startswith(f"px-{trade:%Y%m%d}-")
+        ]
+        if late:
+            ids = ", ".join(f"{o.client_order_id} ({o.status})" for o in late[:5])
+            raise RunError(
+                f"{len(late)} orders of an earlier session are still open at the broker "
+                f"({ids}): nothing is journalled; a later run will check again"
+            )
         journal.append(
             "run_started",
             clock(),
@@ -350,7 +368,7 @@ def _run(
         sent = send_batch(journal, broker, run_id, trade, clock, deadline, recheck)
         return Outcome(run_id, decision, trade, [], [], sent, True)
 
-    open_orders = broker.orders(status="open")
+    open_orders = [o for o in broker.orders(status="open") if o.is_open]
     if open_orders:
         ids = ", ".join(o.client_order_id for o in open_orders[:5])
         raise RunError(f"{len(open_orders)} orders are still open ({ids}); nothing is sent")
