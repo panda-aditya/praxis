@@ -100,7 +100,8 @@ def test_repair_config_reaches_the_replay() -> None:
 #     10  submit 5, 30 @ 100000                    0    60  behind it (rule 2)
 #     11  execute 30 of 5                          0    30  fills 30 (rule 4)
 #     12  submit 6, 40 @ 99900                     0    30
-#     13  execute 5 of 6 at 99900                  0     0  traded through: fills 30 (rule 5)
+#     13  execute 5 of 6 at 99900                  0    25  traded through: fills 5, the
+#                                                             execution's size (rule 5)
 QUEUE_STEPS = {
     3: (200, 60),
     4: (100, 60),
@@ -112,7 +113,7 @@ QUEUE_STEPS = {
     10: (0, 60),
     11: (0, 30),
     12: (0, 30),
-    13: (0, 0),
+    13: (0, 25),
 }
 
 
@@ -135,7 +136,7 @@ def test_hand_computed_queue() -> None:
     assert seen == QUEUE_STEPS
     assert replay.fills == [
         Fill(order.id, 11, 34200_000000011, 100000, 30, 4),
-        Fill(order.id, 13, 34200_000000013, 100000, 30, 5),
+        Fill(order.id, 13, 34200_000000013, 100000, 5, 5),
     ]
 
     replay.finish()
@@ -168,13 +169,13 @@ def test_two_orders_at_one_price_share_the_volume() -> None:
     second = replay.place(Side.Buy, 100000, 10)  # behind the first, and behind order 3
     assert second.ahead == 240
     replay.run()
-    # Line 11's 30 shares all went to the first order; the second only filled when the
-    # price traded through.
+    # Line 11's 30 shares all went to the first order. Line 13 traded 5 shares through
+    # their price: the first order takes them, and nothing is left for the second.
     assert [(f.order_id, f.line, f.quantity, f.rule) for f in replay.fills] == [
         (first.id, 11, 30, 4),
-        (first.id, 13, 30, 5),
-        (second.id, 13, 10, 5),
+        (first.id, 13, 5, 5),
     ]
+    assert sum(f.quantity for f in replay.fills if f.line == 13) <= 5
 
 
 def write_files(tmp_path: Path, messages: list[str], rows: list[str]) -> tuple[Path, Path]:

@@ -39,6 +39,17 @@ def delete(ts: int, ref: int) -> bytes:
     return head("D", ts) + ref.to_bytes(8, "big")
 
 
+def replace(ts: int, old: int, new: int, shares: int, price: int) -> bytes:
+    return (
+        head("U", ts) + old.to_bytes(8, "big") + new.to_bytes(8, "big")
+        + shares.to_bytes(4, "big") + price.to_bytes(4, "big")
+    )  # fmt: skip
+
+
+def market(ts: int, code: str) -> bytes:
+    return head("S", ts, locate=0) + code.encode()
+
+
 def write(path: Path, msgs: list[bytes]) -> Path:
     with gzip.open(path, "wb") as f:
         for m in msgs:
@@ -115,11 +126,14 @@ def _file(tmp_path: Path) -> Path:
         directory(),
         add(OPEN_NS - 2, 1, "B", 100, 1_000_000),  # before the open: the starting book
         add(OPEN_NS - 1, 2, "S", 100, 1_000_500),
+        market(OPEN_NS, "Q"),
         add(T0, 3, "B", 100, 999_900),  # line 1: the strategy joins 100.00 and 100.05
         add(T0 + 1, 4, "B", 200, 1_000_000),  # behind the strategy's bid
         delete(T0 + 2, 1),  # the order ahead leaves: nothing ahead now
         executed(T0 + 3, 4, 150),  # an execution at 100.00 fills the strategy's 100 first
         add(T0 + 4, 5, "S", 100, 1_000_300),  # the ask improves to 100.03
+        market(T0 + 5, "M"),  # end of market hours
+        add(T0 + 6, 6, "S", 100, 1_000_200),  # after the close: left out
     ]
     return write(tmp_path / "AAPL.itch.gz", msgs)
 
@@ -148,3 +162,22 @@ def test_a_queued_bid_fills_and_the_pnl_adds_up(tmp_path: Path) -> None:
     assert p.dollars()["spread"] == 100 * 0.025
     assert p.dollars()["total"] == 100 * 0.015  # marked at the last mid, 100.015
     assert p.spread + p.adverse + p.inventory == p.total
+
+
+def test_the_strategy_waits_for_both_halves_of_a_replace(tmp_path: Path) -> None:
+    msgs = [
+        directory(),
+        add(OPEN_NS - 2, 1, "B", 100, 1_000_000),
+        add(OPEN_NS - 1, 2, "S", 100, 1_000_500),
+        market(OPEN_NS, "Q"),
+        add(T0, 3, "B", 100, 999_900),  # the strategy joins 100.00 and 100.05
+        # Order 1, the whole best bid, is replaced at the same price. Between the halves
+        # the best bid would read 99.99; no participant saw that book.
+        replace(T0 + 1, 1, 4, 100, 1_000_000),
+        market(T0 + 2, "M"),
+    ]
+    lines = lobster_lines(write(tmp_path / "AAPL.itch.gz", msgs))
+    day = simulate(lines, "AAPL", P)
+    assert day.messages == 3  # the add, then the replace's delete and add
+    assert day.placed == 2  # one bid and one ask, never cancelled and requoted
+    assert 999_900 + 1_000_500 not in day.mid2.tolist()  # the half-replaced book

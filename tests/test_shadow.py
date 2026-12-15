@@ -102,10 +102,11 @@ def window(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _judged_record(
-    tmp_path: Path, challenger_gain: float, stressed_gain: float
+    tmp_path: Path, challenger_gain: float, stressed_gain: float, decide: bool = True
 ) -> list[dict[str, Any]]:
     """Every session from the start to the end of 2027: the incumbent flat, each
-    challenger rising evenly by ``challenger_gain`` over the year."""
+    challenger rising evenly by ``challenger_gain`` over the year; with ``decide``, every
+    book's month-end decisions recorded in time."""
     j = shadow.ShadowJournal(tmp_path / "shadow.jsonl")
     days = calendar.sessions(shadow.START, shadow.JUDGED_TO)
     judged = [d for d in days if d >= shadow.JUDGED_FROM]
@@ -120,7 +121,29 @@ def _judged_record(
             for b in shadow.CANDIDATES
         }  # fmt: skip
     shadow.record(j, books, {}, days[-1], "abc", NOW)
+    if decide:
+        j.append(
+            [("pinned", {"fingerprint": "f1", "reason": None})],
+            calendar.session_close(shadow.START),
+        )
+        _decide(j)
     return j.rows()
+
+
+def _decide(j: shadow.ShadowJournal, late: dict[str, date] | None = None) -> None:
+    first = calendar.previous_session(shadow.JUDGED_FROM)
+    for d in _month_ends(first, shadow.JUDGED_TO):
+        if d >= shadow.JUDGED_TO:
+            continue
+        for book in shadow.CANDIDATES:
+            when = calendar.session_close(d) + timedelta(hours=1)
+            if (late or {}).get(book) == d:
+                when = calendar.session_open(calendar.next_session(d)) + timedelta(minutes=1)
+            data = {"book": book, "session": d.isoformat(), "weights": {"AAA": 0.01}}
+            j.append([("decision", data)], when)
+            seq = j.rows()[-1]["seq"]
+            j.append([("published", {"book": book, "session": d.isoformat(),
+                                     "decision": seq})], when + timedelta(minutes=5))  # fmt: skip
 
 
 @pytest.mark.usefixtures("window")
@@ -208,7 +231,231 @@ def test_a_drawdown_exactly_two_points_deeper_is_allowed(tmp_path: Path) -> None
         books[d] = {b: _day(10_000_000) if b == shadow.BASELINE else _day(dip)
                     for b in shadow.CANDIDATES}  # fmt: skip
     shadow.record(j, books, {}, days[-1], "abc", NOW)
+    j.append(
+        [("pinned", {"fingerprint": "f1", "reason": None})], calendar.session_close(shadow.START)
+    )
+    _decide(j)
     verdicts, _ = shadow.judge(j.rows())
     assert all(abs(v.extra_drawdown - 0.02) < 1e-6 for v in verdicts)
     assert all(v.qualifies or v.months_ahead < shadow.MIN_MONTHS_AHEAD for v in verdicts)
     assert any(v.qualifies for v in verdicts)
+
+
+def _month_ends(start: date, end: date) -> list[date]:
+    days = calendar.sessions(start, end)
+    return [d for i, d in enumerate(days) if i + 1 == len(days) or days[i + 1].month != d.month]
+
+
+def _with_decisions(
+    tmp_path: Path, late: dict[str, date] | None = None, repin: bool = False
+) -> list[dict[str, Any]]:
+    """A qualifying record, pinned, with every book deciding at each month end in time
+    (an hour after the close), except ``late``: book -> the decision written after the
+    open it trades at."""
+    rows = _judged_record(tmp_path, 0.02, 0.01, decide=False)
+    j = shadow.ShadowJournal(tmp_path / "shadow.jsonl")
+    j.append(
+        [("pinned", {"fingerprint": "f1", "reason": None})], calendar.session_close(shadow.START)
+    )
+    _decide(j, late)
+    if repin:
+        j.append([("pinned", {"fingerprint": "f2", "reason": "a fix"})], NOW)
+    assert rows
+    return j.rows()
+
+
+@pytest.mark.usefixtures("window")
+def test_decisions_recorded_in_time_keep_a_challenger_qualified(tmp_path: Path) -> None:
+    verdicts, proposed = shadow.judge(_with_decisions(tmp_path))
+    assert all(v.qualifies and v.late_decisions == 0 and not v.repinned for v in verdicts)
+    assert proposed is not None
+
+
+@pytest.mark.usefixtures("window")
+def test_a_decision_recorded_after_its_open_disqualifies_its_book(tmp_path: Path) -> None:
+    rows = _with_decisions(tmp_path, late={"fixed_blend": date(2026, 6, 30)})
+    verdicts, _ = shadow.judge(rows)
+    by = {v.book: v for v in verdicts}
+    assert not by["fixed_blend"].qualifies
+    assert by["fixed_blend"].late_decisions == 1
+    assert by["risk_factor_stability_alone"].qualifies
+
+
+@pytest.mark.usefixtures("window")
+def test_a_late_incumbent_decision_disqualifies_every_challenger(tmp_path: Path) -> None:
+    rows = _with_decisions(tmp_path, late={shadow.BASELINE: date(2026, 3, 31)})
+    verdicts, proposed = shadow.judge(rows)
+    assert proposed is None
+    assert all(v.late_decisions == 1 for v in verdicts)
+
+
+@pytest.mark.usefixtures("window")
+def test_a_repin_after_the_first_decision_disqualifies_every_challenger(tmp_path: Path) -> None:
+    verdicts, proposed = shadow.judge(_with_decisions(tmp_path, repin=True))
+    assert proposed is None
+    assert all(v.repinned for v in verdicts)
+
+
+def test_a_decision_is_recorded_before_its_sessions_valuation(tmp_path: Path) -> None:
+    j = shadow.ShadowJournal(tmp_path / "shadow.jsonl")
+    a, b = _sessions(2)
+    books = {a: {"incumbent": _day(10_000_000)}, b: {"incumbent": _day(10_000_000)}}
+    decisions = {"incumbent": {b: {"AAA": 0.01}}}
+    # b's close is in: its decision is written now, its valuation once the next is in.
+    assert shadow.record(j, books, decisions, a, "abc", NOW, decided_through=b) == (1, 0)
+    assert [(r["kind"], r["data"]["session"]) for r in j.rows()] == [
+        ("session", a.isoformat()),
+        ("decision", b.isoformat()),
+    ]
+    assert shadow.record(j, books, decisions, b, "abc", NOW, decided_through=b) == (1, 0)
+    assert shadow.unresolved(j.rows()) == []
+
+
+def test_the_fingerprint_covers_the_pinned_code_and_ignores_line_endings(tmp_path: Path) -> None:
+    for rel in shadow.PINNED_CODE:
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_bytes(b"x = 1\n")
+    first = shadow.fingerprint(tmp_path)
+    (tmp_path / shadow.PINNED_CODE[0]).write_bytes(b"x = 1\r\n")
+    assert shadow.fingerprint(tmp_path) == first
+    (tmp_path / "praxis/signals/sleeves.py").write_bytes(b"x = 2\n")
+    assert shadow.fingerprint(tmp_path) != first
+    assert shadow.fingerprint(Path(__file__).resolve().parent.parent)  # every file exists
+
+
+def test_pins_before_the_first_decision_do_not_count() -> None:
+    early = calendar.session_close(shadow.START).isoformat()
+    rows: list[dict[str, Any]] = [
+        {"seq": 1, "kind": "pinned", "data": {}, "at": early},
+        {"seq": 2, "kind": "pinned", "data": {}, "at": early},
+        {"seq": 3, "kind": "decision", "data": {}, "at": early},
+    ]
+    assert not shadow.repinned(rows)
+    assert shadow.repinned([*rows, {"seq": 4, "kind": "pinned", "data": {}, "at": early}])
+    assert shadow.repinned(rows[2:])  # never pinned before deciding
+    # A pin after the first scheduled decision's close breaks rule 7 even with no
+    # decision recorded yet: a delayed run could otherwise change the code and recompute.
+    after = shadow.first_decision_close().isoformat()
+    assert shadow.repinned([{"seq": 1, "kind": "pinned", "data": {}, "at": after}])
+    assert shadow.first_decision_close() == calendar.session_close(date(2026, 12, 31))
+
+
+@pytest.mark.usefixtures("window")
+def test_a_missing_month_end_decision_is_late_even_if_every_book_missed_it(
+    tmp_path: Path,
+) -> None:
+    rows = _with_decisions(tmp_path)
+    gone = [r for r in rows if r["kind"] == "decision" and r["data"]["session"] == "2026-04-30"]
+    assert len(gone) == len(shadow.CANDIDATES)
+    kept = [r for r in rows if r not in gone]
+    assert all(n == 1 for n in shadow.late_decisions(kept).values())
+
+
+@pytest.mark.usefixtures("window")
+def test_a_challengers_own_mid_month_decision_binds_only_that_challenger(
+    tmp_path: Path,
+) -> None:
+    rows = _with_decisions(tmp_path)
+    j = shadow.ShadowJournal(tmp_path / "shadow.jsonl")
+    d = date(2026, 5, 13)
+    on_time = calendar.session_close(d) + timedelta(hours=1)
+    j.append([("decision", {"book": "fixed_blend", "session": d.isoformat(),
+                            "weights": {"AAA": 0.02}})], on_time)  # fmt: skip
+    seq = j.rows()[-1]["seq"]
+    # Recorded in time but not yet seen on main: late until a timely acknowledgment.
+    assert shadow.late_decisions(j.rows())["fixed_blend"] == 1
+    j.append([("published", {"book": "fixed_blend", "session": d.isoformat(),
+                             "decision": seq})], on_time + timedelta(minutes=2))  # fmt: skip
+    assert shadow.late_decisions(j.rows()) == dict.fromkeys(shadow.CANDIDATES, 0)
+    # The same acknowledgment one second after the deadline makes it late.
+    seen_late = [dict(r) for r in j.rows()]
+    after = shadow.deadline(d.isoformat()) + timedelta(seconds=1)
+    seen_late[-1] = {**seen_late[-1], "at": after.isoformat()}
+    late = shadow.late_decisions(seen_late)
+    assert late["fixed_blend"] == 1
+    assert late[shadow.BASELINE] == 0
+    assert rows
+
+
+def test_decisions_on_main_are_acknowledged_once(tmp_path: Path) -> None:
+    j = shadow.ShadowJournal(tmp_path / "shadow.jsonl")
+    d = date(2026, 12, 31)
+    j.append([("decision", {"book": "incumbent", "session": d.isoformat(), "weights": {}})],
+             calendar.session_close(d))  # fmt: skip
+    rows = j.rows()
+    assert shadow.deadline(d.isoformat()) == (
+        calendar.session_open(date(2027, 1, 4)) - shadow.PUBLISH_MARGIN
+    )
+    assert shadow.acknowledgements(rows, 0) == []  # not on main yet
+    acks = shadow.acknowledgements(rows, 1)
+    assert acks == [("published", {"book": "incumbent", "session": d.isoformat(),
+                                   "decision": rows[0]["seq"]})]  # fmt: skip
+    j.append(acks, calendar.session_close(d))
+    assert shadow.acknowledgements(j.rows(), 2) == []  # once only
+
+
+def test_a_repin_after_a_judgment_asks_for_a_new_one() -> None:
+    rows: list[dict[str, Any]] = [
+        {"seq": 1, "kind": "pinned", "data": {}},
+        {"seq": 2, "kind": "judged", "data": {}},
+    ]
+    assert not shadow.needs_judging(rows)
+    assert shadow.needs_judging([*rows, {"seq": 3, "kind": "pinned", "data": {}}])
+
+
+def test_exact_weights_are_recorded() -> None:
+    from praxis.portfolio.strategy import Decision
+
+    fields = Decision.__dataclass_fields__
+    kw: dict[str, Any] = {f: None for f in fields}
+    kw.update(session=date(2026, 12, 31), weights={"AAA": 0.00999999, "BBB": 0.0})
+    out = shadow.decision_weights([Decision(**kw)])
+    assert out == {date(2026, 12, 31): {"AAA": 0.00999999}}
+
+
+def test_the_pin_covers_every_module_the_job_loads(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parent.parent
+    journal = (tmp_path / "shadow.jsonl").as_posix()
+    code = (
+        "import sys, runpy, pathlib\n"
+        f"sys.argv=['jobs/shadow.py','ack','--journal',{journal!r}]\n"
+        "runpy.run_path('jobs/shadow.py', run_name='__main__')\n"
+        "sys.argv=['jobs/check_shadow.py']\n"
+        "try:\n"
+        " runpy.run_path('jobs/check_shadow.py', run_name='__main__')\n"
+        "except SystemExit:\n"
+        " pass\n"
+        "r=pathlib.Path('.').resolve()\n"
+        "for m in list(sys.modules.values()):\n"
+        " f=getattr(m,'__file__',None)\n"
+        " if f:\n"
+        "  p=pathlib.Path(f).resolve()\n"
+        "  if p.is_relative_to(r/'praxis') or p.is_relative_to(r/'jobs'):\n"
+        "   print('PINCHECK', p.relative_to(r).as_posix())\n"
+    )
+    out = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True,
+                         text=True, check=True).stdout.splitlines()  # fmt: skip
+    loaded = [line.split(" ", 1)[1] for line in out if line.startswith("PINCHECK ")]
+    assert "jobs/check_registry.py" in loaded  # the ack step ran
+    # The push runs both entry scripts; what they import is in ``loaded``.
+    assert {"jobs/shadow.py", "jobs/check_shadow.py"} <= set(shadow.PINNED_CODE)
+    assert sorted(set(loaded) - set(shadow.PINNED_CODE)) == []
+
+
+@pytest.mark.usefixtures("window")
+def test_a_decision_found_only_by_recomputation_stays_owed_after_resolution(
+    tmp_path: Path,
+) -> None:
+    rows = _with_decisions(tmp_path)
+    j = shadow.ShadowJournal(tmp_path / "shadow.jsonl")
+    diff = {"book": "fixed_blend", "session": "2026-05-13", "what": "decision",
+            "recorded": None, "recomputed": {"AAA": 0.02}}  # fmt: skip
+    j.append([("difference", diff)], NOW)
+    j.append([("resolved", {"difference": j.rows()[-1]["seq"], "reason": "x"})], NOW)
+    late = shadow.late_decisions(j.rows())
+    assert late["fixed_blend"] == 1
+    assert late[shadow.BASELINE] == 0
+    assert rows

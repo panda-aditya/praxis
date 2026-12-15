@@ -163,3 +163,28 @@ def test_a_dividend_is_adjusted_against_the_reference_close_as_then_stored() -> 
     assert before[0].close == pytest.approx(50 * (1 - 1 / 50))
     after = market.bars("A", MON, TUE, later, "total")
     assert after[0].close == pytest.approx(100 * (1 - 1 / 100))
+
+
+def test_a_later_correction_leaves_a_fits_labels_unchanged() -> None:
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 104, 105), bar("A", WED, 106, 110),
+            bar("A", THU, 99, 98), bar("B", MON, 50, 50), bar("B", TUE, 51, 51),
+            bar("B", WED, 52, 52), bar("B", THU, 53, 53)]  # fmt: skip
+    fri = calendar.session_close(FRI)
+    later = datetime(2024, 3, 20, tzinfo=UTC)
+    before = MemoryPrices(bars)
+    # On 20 March the source revises A's Thursday bar (the exit open) and B's Wednesday
+    # bar. The store keeps the replaced versions; the current bars carry the new values.
+    revised = [b for b in bars if (b.symbol, b.session) not in {("A", THU), ("B", WED)}]
+    revised += [bar("A", THU, 0, 98), bar("B", WED, 60, 60)]
+    after = MemoryPrices(
+        revised, earlier_versions=[(bar("A", THU, 99, 98), later), (bar("B", WED, 52, 52), later)]
+    )
+    tickers = {MON: ["A", "B"]}
+    then = labels(before.as_of(fri), UNIVERSE, [MON, WED], tickers)
+    again = labels(after.as_of(fri), UNIVERSE, [MON, WED], tickers)
+    assert then.executable == again.executable
+    assert set(then.executable[MON]) == {"A", "B"}
+    # Read now, the correction does change the labels: A has no exit open any more.
+    assert "A" not in labels(after, UNIVERSE, [MON, WED], tickers).executable[MON]
+    # Nothing stored after the snapshot leaks in.
+    assert before.as_of(calendar.session_close(WED)).bar("A", THU) is None

@@ -21,6 +21,12 @@ so a backtest can ask "what was known at time T?" without seeing later informati
   arrives in a later filing as a new row; the original is kept.
 - ``results_releases``: each 8-K reporting results of operations (Item 2.02), with EDGAR's
   acceptance time. Usable from the first session close after acceptance.
+- ``auction_revisions``: when a stored opening-auction price is replaced by a different
+  one, the version it replaces, with when it was replaced (as ``bar_revisions``).
+- ``action_changes``: when a write changes or removes stored corporate actions, the rows it
+  replaced (``old``) and the ids it added alongside (``added``), under one change number,
+  so the actions held at any earlier time can be rebuilt. A write that only adds records
+  nothing: a new action is taken as known from its own ``available_at``, as a new bar is.
 
 Times are stored as ISO 8601 text in UTC (``YYYY-MM-DDTHH:MM:SS+00:00``) and dates as
 ``YYYY-MM-DD``, so text comparison orders them correctly. Migrations apply in order and
@@ -153,6 +159,40 @@ MIGRATIONS: tuple[str, ...] = (
         ingested_at   TEXT NOT NULL
     ) WITHOUT ROWID;
     CREATE INDEX results_releases_by_cik ON results_releases (cik, available_at);
+    """,
+    # 6: earlier versions of opening-auction prices and corporate actions
+    """
+    CREATE TABLE auction_revisions (
+        revision      INTEGER PRIMARY KEY,  -- order of replacement
+        symbol        TEXT NOT NULL,
+        session       TEXT NOT NULL,
+        price         REAL NOT NULL,
+        size          REAL NOT NULL,
+        exchange      TEXT NOT NULL,
+        source        TEXT NOT NULL,
+        available_at  TEXT NOT NULL,
+        ingested_at   TEXT NOT NULL,
+        replaced_at   TEXT NOT NULL
+    );
+    CREATE INDEX auction_revisions_by_auction ON auction_revisions (symbol, session);
+
+    CREATE TABLE action_changes (
+        change        INTEGER NOT NULL,
+        role          TEXT NOT NULL CHECK (role IN ('old', 'added')),
+        id            TEXT NOT NULL,
+        symbol        TEXT NOT NULL,
+        kind          TEXT,
+        ex_date       TEXT,
+        ratio         REAL,
+        cash          REAL,
+        record_date   TEXT,
+        payable_date  TEXT,
+        source        TEXT,
+        available_at  TEXT,
+        replaced_at   TEXT NOT NULL,
+        PRIMARY KEY (change, role, id)
+    ) WITHOUT ROWID;
+    CREATE INDEX action_changes_by_symbol ON action_changes (symbol);
     """,
 )
 

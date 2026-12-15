@@ -481,3 +481,28 @@ def test_a_decision_reads_the_bar_version_stored_at_the_time() -> None:
     assert [b.close for b in before] == [101.5]
     after = market.bars("A", TUE, TUE, calendar.session_close(FRI))
     assert [b.close for b in after] == [102]
+
+
+def test_closing_positions_follow_a_split() -> None:
+    bars = [bar("A", MON, 100, 100), bar("A", TUE, 100, 100), bar("A", WED, 50, 50),
+            bar("A", THU, 50, 50)]  # fmt: skip
+    r = backtest(EnterThenHold({"A": 0.5}), bars, [split("A", WED, 2.0)])
+    assert r.closing[MON] == {}
+    assert r.closing[TUE] == {"A": 50.0}  # bought at Tuesday's open
+    assert r.closing[WED] == {"A": 100.0}  # doubled by the split, with no fill
+    assert r.closing[THU] == {"A": 100.0}
+
+
+def test_decide_last_makes_the_last_sessions_decision_and_fills_nothing_more() -> None:
+    plain = EnterThenHold({"A": 0.5})
+    backtest(plain, A_BARS, end=MON)
+    assert plain.calls == 0  # one session: no decision without decide_last
+    eager = EnterThenHold({"A": 0.5})
+    r = backtest(eager, A_BARS, end=MON, decide_last=True)
+    assert eager.calls == 1
+    assert r.fills == []
+    # The same run to Tuesday fills that decision at Tuesday's open as before.
+    later = backtest(EnterThenHold({"A": 0.5}), A_BARS, end=TUE, decide_last=True)
+    assert [(f.session, f.symbol) for f in later.fills] == [(TUE, "A")]
+    assert later.digest() == backtest(EnterThenHold({"A": 0.5}), A_BARS, end=TUE,
+                                      decide_last=True).digest()  # fmt: skip

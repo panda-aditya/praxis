@@ -41,7 +41,7 @@ from praxis.ingest.sec_events import ReleaseStore  # noqa: E402
 from praxis.portfolio.report import performance  # noqa: E402
 from praxis.portfolio.strategy import INCUMBENT, Decision, FactorPortfolio  # noqa: E402
 from praxis.research import challengers as ch  # noqa: E402
-from praxis.research.executable import known_at, labels_between  # noqa: E402
+from praxis.research.executable import labels_between  # noqa: E402
 from praxis.research.sleeve_inputs import STRESS, build_sleeves  # noqa: E402
 from praxis.signals.sleeves import (  # noqa: E402
     SLEEVE_VERSION,
@@ -254,17 +254,16 @@ def main() -> None:
     fits_on: dict[date, ch.RidgeFit | None] = {}
     for d in dates:
         if d.month == 1 and all(f.year != d.year for f in fits_on):
-            # Only labels read entirely from what was stored at the fit's close.
+            # Labels built from the market as it was stored at the fit's close: a bar or
+            # action stored or revised later cannot change which examples the fit sees
+            # or their values.
             at = calendar.session_close(d)
-            known = {
-                x: {
-                    t: v
-                    for t, v in lab.executable[x].items()
-                    if known_at(market, universe, t, periods[x], at)
-                }
-                for x in lab.executable
-                if x in label_end and label_end[x] <= d
-            }
+            ended = [x for x in dates if x in label_end and label_end[x] <= d]
+            seen = labels_between(
+                market.as_of(at), universe, [periods[x] for x in ended],
+                {x: feats[x].keys() for x in ended},
+            )  # fmt: skip
+            known = {x: seen.executable[x] for x in ended if x in seen.executable}
             fits_on[d] = ch.fit_ridge(d, dates, label_end, feats, known, FEATURES)
     fits = {d.year: f for d, f in fits_on.items()}
 

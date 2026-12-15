@@ -5,14 +5,25 @@
 Usage:
   python jobs/shadow.py refresh            # new results 8-Ks and 10-K/10-Q text from EDGAR
   python jobs/shadow.py record             # recompute every book, append new sessions
+  python jobs/shadow.py record --repin REASON # after a change to the pinned code
   python jobs/shadow.py resolve SEQ REASON # record why a difference is not a problem
+  python jobs/shadow.py ack --against REV  # after a push: note decisions seen on main
 
 ``record`` recomputes each book from the start with every input read point in time, then
 appends each session not yet recorded, up to the session before the latest one whose data
-is complete (so a late bar or auction price is not recorded half-known). A recorded session
-that recomputes differently is never rewritten: the difference is appended and the command
-exits 3 after recording, so the workflow fails and a person looks. After the last judged
-session it also appends the judgment, once.
+is complete (so a late bar or auction price is not recorded half-known), and each decision
+up to that latest complete session, so a month-end decision is written at the first run
+after its close, before the open it trades at. The first run pins the code that computes
+the books (``shadow.PINNED_CODE``); a run under different code records nothing and fails
+until a person re-pins it with a reason, which rule 7 then counts against every
+challenger. A recorded session that recomputes differently is never rewritten: the
+difference is appended and the command exits 3 after recording, so the workflow fails and
+a person looks. After the last judged session it also appends the judgment, once.
+
+``ack`` runs in the push, after it has fetched main back: each decision now on main gets a
+``published`` row timed when it was seen there. Rule 6 counts a decision as on time only
+if that row is no later than its deadline (``shadow.PUBLISH_MARGIN`` before the open it
+trades at), so a slow or failed push can only make a decision late, never early.
 """
 
 from __future__ import annotations
@@ -28,6 +39,7 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "jobs"))
 
 from praxis import calendar  # noqa: E402
 from praxis.backtest.data import MemoryPrices, load_fundamentals, load_market  # noqa: E402
@@ -109,7 +121,42 @@ def complete_until(market: MemoryPrices, universe: Universe, sessions: list[date
     return last
 
 
-def record(db: Path, text_db: Path, journal_path: Path, start: date) -> int:
+def pin(journal: shadow.ShadowJournal, repin: str | None) -> bool:
+    """Pin the code at the first run; afterwards, True only if it is unchanged (or a
+    person re-pins it now, with a reason)."""
+    fp = shadow.fingerprint(REPO)
+    rows = journal.rows()
+    pins = [r for r in rows if r["kind"] == "pinned"]
+    if not pins:
+        if any(r["kind"] == "decision" for r in rows):
+            print("decisions recorded before any pin: the record cannot be pinned now")
+            return False
+        journal.append([("pinned", {"fingerprint": fp, "reason": None})], utc_now())
+        print(f"pinned the books' code: {fp[:16]}")
+        return True
+    if pins[-1]["data"]["fingerprint"] == fp:
+        if repin:
+            print("the code is unchanged: nothing to re-pin")
+        return True
+    if not any(r["kind"] == "decision" for r in rows) and utc_now() < shadow.first_decision_close():
+        repin = repin or "changed before the first decision"
+    if not repin:
+        print(
+            "the books' code changed since it was pinned: nothing recorded. Re-pin with "
+            "`jobs/shadow.py record --repin REASON` (rule 7 then counts against every "
+            "challenger), or restore the pinned code."
+        )
+        return False
+    journal.append([("pinned", {"fingerprint": fp, "reason": repin})], utc_now())
+    print(f"re-pinned the books' code: {fp[:16]} ({repin})")
+    return True
+
+
+def record(
+    db: Path, text_db: Path, journal_path: Path, start: date, repin: str | None = None
+) -> int:
+    if not pin(shadow.ShadowJournal(journal_path), repin):
+        return 1
     now = utc_now()
     done = [d for d in calendar.sessions(start, now.date()) if calendar.session_close(d) <= now]
     if len(done) < 2:
@@ -122,6 +169,11 @@ def record(db: Path, text_db: Path, journal_path: Path, start: date) -> int:
     ciks = CikMap.load()
     market = load_market(PriceStore(conn), universe, start - WARM_UP, end)
     complete = complete_until(market, universe, done)
+    pending = universe.unverified_from
+    if complete is not None and pending is not None and complete >= pending:
+        print(f"membership unverified from {pending}: recording stops before it")
+        before = calendar.previous_session(pending)
+        complete = before if before >= done[0] else None
     journal = shadow.ShadowJournal(journal_path)
     open_before = len(shadow.unresolved(journal.rows()))
     if open_before:
@@ -145,7 +197,8 @@ def record(db: Path, text_db: Path, journal_path: Path, start: date) -> int:
     )
     print(f"loaded in {time.perf_counter() - t0:.0f}s", flush=True)
 
-    config = Config(start, complete, schedule="monthly")
+    # The last complete session decides too, so its decision is recorded tonight.
+    config = Config(start, complete, schedule="monthly", decide_last=True)
     sessions: dict[date, dict[str, dict[str, Any]]] = {}
     decisions: dict[str, dict[date, dict[str, float]]] = {}
     for book, blend in shadow.CANDIDATES.items():
@@ -172,8 +225,9 @@ def record(db: Path, text_db: Path, journal_path: Path, start: date) -> int:
         print(f"{book}: {time.perf_counter() - t:.0f}s", flush=True)
 
     added, found = shadow.record(
-        journal, sessions, decisions, through, code_version(REPO), utc_now()
-    )
+        journal, sessions, decisions, through, code_version(REPO), utc_now(),
+        decided_through=complete,
+    )  # fmt: skip
     rows = journal.rows()
     # The calendar reaches a year ahead, so the last judged session is known only from
     # 2027 on. A difference or resolution after a judgment brings a new one.
@@ -259,22 +313,51 @@ def resolve(seq: int, reason: str) -> None:
     journal.append([("resolved", {"difference": seq, "reason": reason})], utc_now())
 
 
+def ack(journal_path: Path, against: str) -> int:
+    """Append a ``published`` row, timed now, for each decision already on ``against``
+    (main as just fetched) that has none: proof of when it was seen published."""
+    from check_registry import old_text
+
+    journal = shadow.ShadowJournal(journal_path)
+    rows = journal.rows()
+    old = old_text(against, "journal/shadow.jsonl") if against else None
+    on_main = [line for line in (old or "").splitlines() if line.strip()]
+    local = [line for line in journal_path.read_text(encoding="utf-8").splitlines()
+             if line.strip()] if journal_path.exists() else []  # fmt: skip
+    if local[: len(on_main)] != on_main:
+        raise SystemExit(f"the journal on {against} is not a prefix of this one: no ack")
+    published = len(on_main)
+    now = utc_now()
+    acks = shadow.acknowledgements(rows, published)
+    if acks:
+        journal.append(acks, now)
+        for _, data in acks:
+            due = shadow.deadline(data["session"])
+            note = "" if now <= due else f" (after its deadline {due:%Y-%m-%d %H:%M} UTC)"
+            print(f"decision seen on main: {data['book']} {data['session']}{note}")
+    return len(acks)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("command", choices=["refresh", "record", "resolve"])
+    ap.add_argument("command", choices=["refresh", "record", "resolve", "ack"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--db", type=Path, default=REPO / "data" / "praxis.sqlite")
     ap.add_argument("--text-db", type=Path, default=REPO / "data" / "text.sqlite")
     ap.add_argument("--journal", type=Path, default=JOURNAL, help="a copy, to test the job")
     ap.add_argument("--start", type=date.fromisoformat, default=shadow.START)
     ap.add_argument("--budget-minutes", type=float, default=240.0)
+    ap.add_argument("--repin", help="the reason for recording under changed pinned code")
+    ap.add_argument("--against", default="", help="ack: the revision now on main")
     a = ap.parse_args()
     if a.journal.resolve() == JOURNAL.resolve() and a.start != shadow.START:
         raise SystemExit("another start date is a test: give it its own --journal")
     if a.command == "refresh":
         refresh(a.db, a.text_db, a.budget_minutes)
     elif a.command == "record":
-        raise SystemExit(record(a.db, a.text_db, a.journal, a.start))
+        raise SystemExit(record(a.db, a.text_db, a.journal, a.start, a.repin))
+    elif a.command == "ack":
+        ack(a.journal, a.against)
     else:
         if len(a.args) != 2:
             raise SystemExit("usage: jobs/shadow.py resolve SEQ REASON")

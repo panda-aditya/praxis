@@ -2,7 +2,9 @@
 
 ``states`` rebuilds the visible book from a per-stock ITCH file (``praxis.lob.itch``) and
 records the top ``LEVELS`` price levels on each side after every book message during
-regular hours (09:30 to 16:00 New York) that changes them. That sequence of states is the
+market hours that changes them. Market hours run from the file's own start-of-market-hours
+event to its end-of-market-hours event (09:30 to 16:00 New York, or to 13:00 on a half
+day). That sequence of states is the
 event clock: "k events ahead" means k recorded states later.
 
 Prices stay in ITCH's integer units of $0.0001 and sizes in shares; an empty level is
@@ -31,13 +33,12 @@ import numpy as np
 from praxis.lob.itch import (
     _U32,
     _U64,
-    CLOSE_NS,
-    OPEN_NS,
     Book,
     ItchError,
     _ts,
     apply,
     frames,
+    market_hours_event,
     symbol_of,
 )
 
@@ -114,7 +115,7 @@ def _touched(book: Book, msg: bytes) -> list[tuple[str, int]]:
 
 
 def states(path: Path) -> States:
-    """Every change of the top ``LEVELS`` levels during regular hours."""
+    """Every change of the top ``LEVELS`` levels during market hours."""
     book = Book()
     levels = _Sorted()
     symbol = None
@@ -122,6 +123,7 @@ def states(path: Path) -> States:
     ts: list[int] = []
     rows: list[tuple[tuple[int, ...], ...]] = []
     last = None
+    regular = opened = closed = False
     with gzip.open(path, "rb") as f:
         for msg in frames(f):
             if msg[0] == _R and locate is None:
@@ -130,6 +132,12 @@ def states(path: Path) -> States:
                 continue
             loc = (msg[1] << 8) | msg[2]
             if loc == 0:
+                ev = market_hours_event(msg)
+                if ev == "Q":
+                    regular = opened = True
+                elif ev == "M" and opened:
+                    closed = True
+                    break  # nothing after the close is used
                 continue
             if loc != locate:
                 raise ItchError(f"message for locate {loc} outside {path.name}")
@@ -140,7 +148,7 @@ def states(path: Path) -> States:
             for side, price in touched:
                 levels.sync(book, side, price)
             when = _ts(msg)
-            if not OPEN_NS <= when < CLOSE_NS:
+            if not regular:
                 continue
             if last is not None and not any(levels.near_top(sd, p) for sd, p in touched):
                 continue
@@ -151,6 +159,10 @@ def states(path: Path) -> States:
                 last = top
     if symbol is None:
         raise ItchError(f"{path.name} has no directory entry")
+    if not opened:
+        raise ItchError(f"{path.name} has no start-of-market-hours event")
+    if not closed:
+        raise ItchError(f"{path.name} has no end-of-market-hours event")
     arr = np.array(rows, dtype=np.int64).reshape(len(rows), 4, LEVELS)
     return States(symbol, np.array(ts, dtype=np.int64), arr[:, 0], arr[:, 1], arr[:, 2], arr[:, 3])
 
@@ -184,6 +196,12 @@ def two_sided(s: States) -> np.ndarray:
     """Events with a best bid and a best ask, not crossed."""
     b, a = s.bid_px[:, 0], s.ask_px[:, 0]
     out: np.ndarray = (b > 0) & (a > 0) & (b < a)
+    return out
+
+
+def mid_units(s: States) -> np.ndarray:
+    """Best bid plus best ask in ITCH price units (twice the mid), as integers."""
+    out: np.ndarray = s.bid_px[:, 0].astype(np.int64) + s.ask_px[:, 0].astype(np.int64)
     return out
 
 

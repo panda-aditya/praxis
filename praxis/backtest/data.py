@@ -20,10 +20,12 @@ from praxis.fundamentals import CompanyFacts
 from praxis.sectors import SectorHistory
 from praxis.store.facts import FactStore
 from praxis.store.prices import (
+    ActionChange,
     Adjustment,
     Bar,
     CorporateAction,
     PriceStore,
+    actions_at,
     adjust,
     effective,
     version_at,
@@ -44,6 +46,9 @@ class MemoryPrices:
         actions: Iterable[CorporateAction] = (),
         opening_prices: Mapping[str, Mapping[date, float]] | None = None,
         earlier_versions: Iterable[tuple[Bar, datetime]] = (),
+        earlier_auctions: Iterable[tuple[str, date, float, datetime, datetime]] = (),
+        action_changes: Sequence[ActionChange] = (),
+        opening_times: Mapping[str, Mapping[date, datetime]] | None = None,
     ):
         by_symbol: dict[str, list[Bar]] = defaultdict(list)
         for b in bars:
@@ -60,6 +65,16 @@ class MemoryPrices:
         self._earlier: dict[str, list[tuple[Bar, datetime]]] = defaultdict(list)
         for version, replaced_at in earlier_versions:
             self._earlier[version.symbol].append((version, replaced_at))
+        # Auction prices replaced later (read by :meth:`as_of`), and recorded changes to
+        # actions, undone for any read made before them.
+        self._earlier_auctions = list(earlier_auctions)
+        # When each auction price was printed; without it, the session's scheduled open.
+        self._opening_times = {s: dict(v) for s, v in (opening_times or {}).items()}
+        self._action_changes = tuple(action_changes)
+        self._changes_by_symbol: dict[str, list[ActionChange]] = defaultdict(list)
+        for c in self._action_changes:
+            for s in c.symbols:
+                self._changes_by_symbol[s].append(c)
 
     @classmethod
     def from_store(
@@ -69,6 +84,8 @@ class MemoryPrices:
         actions: list[CorporateAction] = []
         opening: dict[str, dict[date, float]] = {}
         earlier: list[tuple[Bar, datetime]] = []
+        auctions: list[tuple[str, date, float, datetime, datetime]] = []
+        times: dict[str, dict[date, datetime]] = {}
         for s in symbols:
             bars += store.bars(s, start, end, FAR_FUTURE, "raw")
             earlier += store.earlier_versions(s, start, end)
@@ -76,7 +93,11 @@ class MemoryPrices:
             prices = store.opening_prices(s, start, end)
             if prices:
                 opening[s] = prices
-        return cls(bars, actions, opening, earlier)
+            auctions += [(s, d, p, a, t) for d, p, a, t in store.auction_revisions(s, start, end)]
+            if prices:
+                times[s] = store.opening_times(s, start, end)
+        changes = store.action_changes(symbols)
+        return cls(bars, actions, opening, earlier, auctions, changes, times)
 
     def symbols(self) -> list[str]:
         return sorted(self._bars)
@@ -139,32 +160,71 @@ class MemoryPrices:
         as_of = require_utc(as_of)
         days = self._sessions.get(symbol, [])
         lo, hi = bisect_left(days, start), bisect_right(days, end)
-        raw = [b for b in self._bars.get(symbol, [])[lo:hi] if b.available_at <= as_of]
-        if symbol in self._earlier:
+        raw = self._bars.get(symbol, [])[lo:hi]
+        if symbol in self._earlier:  # the version held then, then whether it was known
             raw = version_at(raw, self._earlier[symbol], as_of)
+        raw = [b for b in raw if b.available_at <= as_of]
         if adjustment == "raw" or not raw:
             return raw
-        known = effective(
-            [a for a in self._actions.get(symbol, []) if a.available_at <= as_of], as_of
-        )
+        known = effective(self.actions(symbol, as_of), as_of)
         if adjustment == "split":
             known = [a for a in known if a.kind == "split"]
 
         def close_before(ex: date) -> float | None:
-            # The reference close as it was stored at ``as_of``, like the bars it adjusts.
+            # The reference close as it was stored at ``as_of``, like the bars it adjusts:
+            # the version held then, then whether that version was known then.
             prev = self.last_bar_before(symbol, ex)
-            if prev is None or prev.available_at > as_of:
+            if prev is None:
                 return None
             if symbol in self._earlier:
                 prev = version_at([prev], self._earlier[symbol], as_of)[0]
-            return prev.close
+            return prev.close if prev.available_at <= as_of else None
 
         return adjust(raw, known, close_before)
 
     def actions(self, symbol: str, as_of: datetime) -> list[CorporateAction]:
-        """Corporate actions for ``symbol`` known at ``as_of``, by ex-date."""
+        """Corporate actions for ``symbol`` as stored at ``as_of`` (later recorded changes
+        and removals undone) and known then, by ex-date."""
         as_of = require_utc(as_of)
-        return [a for a in self._actions.get(symbol, []) if a.available_at <= as_of]
+        rows = self._actions.get(symbol, [])
+        changes = self._changes_by_symbol.get(symbol)
+        if changes:
+            held = [a for a in actions_at(rows, changes, as_of) if a.symbol == symbol]
+            rows = sorted(held, key=lambda a: (a.ex_date, a.id))
+        return [a for a in rows if a.available_at <= as_of]
+
+    def as_of(self, at: datetime) -> MemoryPrices:
+        """The market as it was stored at ``at``: only bars and corporate actions available
+        by then, each bar, auction price and action in the version held then (a later
+        revision, correction or removal is undone), and opening-auction prices of sessions
+        on or before ``at``'s New York date (the market publishes them at the open).
+        Anything computed from the snapshot, such as a model's training labels, cannot
+        depend on what was stored afterwards."""
+        from praxis.calendar import session_open
+
+        at = require_utc(at)
+        bars: list[Bar] = []
+        for symbol, rows in self._bars.items():
+            held = version_at(rows, self._earlier[symbol], at) if symbol in self._earlier else rows
+            bars += [b for b in held if b.available_at <= at]
+        current = [a for rows in self._actions.values() for a in rows]
+        actions = [a for a in actions_at(current, self._action_changes, at) if a.available_at <= at]
+        # Each auction price in the version held at ``at``, kept only if that version had
+        # printed by then (its own time; the scheduled open where none is stored).
+        versions: dict[str, dict[date, tuple[float, datetime]]] = {}
+        for s, by_day in self._opening.items():
+            known = self._opening_times.get(s, {})
+            versions[s] = {d: (p, known.get(d) or session_open(d)) for d, p in by_day.items()}
+        restored: set[tuple[str, date]] = set()
+        for s, d, price, printed, replaced_at in self._earlier_auctions:  # by replacement
+            if replaced_at > at and (s, d) not in restored:
+                restored.add((s, d))
+                versions.setdefault(s, {})[d] = (price, printed)
+        opening = {s: {d: p for d, (p, printed) in v.items() if printed <= at}
+                   for s, v in versions.items()}  # fmt: skip
+        times = {s: {d: printed for d, (_, printed) in v.items() if printed <= at}
+                 for s, v in versions.items()}  # fmt: skip
+        return MemoryPrices(bars, actions, opening, opening_times=times)
 
 
 def load_fundamentals(facts: FactStore, ciks: CikMap) -> Fundamentals:

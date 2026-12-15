@@ -16,9 +16,11 @@ Each session runs in the order the market does:
 3. **Close.** Holdings are valued at closes known by the close; a holding with no bar
    keeps its last price. On a rebalance session, a holding with no bar that session is
    closed at its last price (the delisting policy), with costs, before the day is booked.
-4. **Decision** (rebalance sessions except the last). The strategy sees a point-in-time
-   view fixed to this close and returns target weights; orders for the difference go to
-   the next open.
+4. **Decision** (rebalance sessions except the last, unless ``decide_last``). The
+   strategy sees a point-in-time view fixed to this close and returns target weights;
+   orders for the difference go to the next open. With ``decide_last`` the last session
+   decides too (its orders are left unfilled), so a decision can be recorded at its close,
+   before the open it trades at.
 
 Quantities are whole shares by default, rounded toward zero, because Alpaca's opening
 orders take whole shares only.
@@ -51,6 +53,7 @@ class Config:
     band_bps: float = 500.0
     schedule: Schedule = "daily"
     whole_shares: bool = True
+    decide_last: bool = False
 
 
 @dataclass(frozen=True)
@@ -112,6 +115,9 @@ class Result:
     fills: list[Fill] = field(default_factory=list)
     unfilled: list[Unfilled] = field(default_factory=list)
     events: list[Event] = field(default_factory=list)
+    # Shares held at each session's close, after corporate actions, fills and delisting
+    # exits. Not part of the digest, which pins the record of earlier runs.
+    closing: dict[date, dict[str, float]] = field(default_factory=dict)
 
     @property
     def final_equity(self) -> float:
@@ -297,12 +303,13 @@ def run(
         result.days.append(
             Day(d, cash, long_value, short_value, equity, trading, borrow, dividends, traded)
         )
+        result.closing[d] = {s: q for s, q in sorted(shares.items()) if q}
         prev = d
 
         # 4. Decision (none on the last session: its orders could never fill). Between
         # scheduled rebalances, a strategy with ``decides_on`` may ask to decide at this
         # close; it sees exactly the same point-in-time view.
-        if nxt is None:
+        if nxt is None and not config.decide_last:
             continue
         if not rebalance:
             asks = getattr(strategy, "decides_on", None)

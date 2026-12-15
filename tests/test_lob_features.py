@@ -10,7 +10,7 @@ import pytest
 
 from praxis.lob.baselines import Boosted, Logistic, majority, score, stack
 from praxis.lob.features import FEATURES, LEVELS, States, features, mid, ofi, states, two_sided
-from praxis.lob.itch import OPEN_NS
+from praxis.lob.itch import OPEN_NS, ItchError
 from praxis.lob.labels import DOWN, FLAT, UP, classes, moves, threshold
 
 T0 = OPEN_NS + 60_000_000_000  # 9:31
@@ -20,8 +20,8 @@ def head(kind: str, locate: int, ts: int = T0) -> bytes:
     return kind.encode() + locate.to_bytes(2, "big") + b"\0\0" + ts.to_bytes(6, "big")
 
 
-def system() -> bytes:
-    return head("S", 0) + b"O"
+def system(code: str = "O") -> bytes:
+    return head("S", 0) + code.encode()
 
 
 def directory(locate: int, name: str) -> bytes:
@@ -59,11 +59,14 @@ def test_states_follow_the_top_of_a_hand_built_book(tmp_path: Path) -> None:
         system(),
         directory(7, "AAPL"),
         at(add(7, 1, "B", 100, 1_000_000), OPEN_NS - 1),  # before the open: not recorded
+        at(system("Q"), OPEN_NS),  # start of market hours
         at(add(7, 2, "S", 300, 1_000_500), T0),
         at(add(7, 3, "B", 200, 1_000_000), T0 + 1),
         at(add(7, 4, "S", 50, 1_002_000), T0 + 2),
         at(executed(7, 2, 300), T0 + 3),  # the best ask is taken out
         at(delete(7, 4), T0 + 4),
+        at(system("M"), T0 + 5),  # end of market hours, here an early close
+        at(add(7, 5, "S", 10, 1_000_100), T0 + 6),  # after the close: not recorded
     ]
     s = states(write(tmp_path / "AAPL.itch.gz", msgs))
     assert s.symbol == "AAPL"
@@ -114,7 +117,7 @@ def test_order_flow_imbalance_signs() -> None:
 
 
 def test_labels_never_reach_past_the_day_or_a_one_sided_book() -> None:
-    m = np.array([10.0, 10.0, 11.0, 12.0, 12.0, 9.0])
+    m = np.array([100, 100, 110, 120, 120, 90])
     valid = np.array([True, True, True, True, False, True])
     mv = moves(m, valid, 2)
     assert mv[0] == pytest.approx((10.5 - 10) / 10)
@@ -126,14 +129,27 @@ def test_labels_never_reach_past_the_day_or_a_one_sided_book() -> None:
     assert classes(np.array([-0.1]), 0.05).tolist() == [DOWN]
 
 
+def test_an_unchanged_price_is_exactly_flat() -> None:
+    # Large prices whose float cumulative sums would leave a tiny residue.
+    rng = np.random.default_rng(3)
+    m = 36_000_000 + rng.integers(-50, 51, 20_000).astype(np.int64)
+    m[5_000:6_000] = 36_000_123  # a flat stretch far into the day
+    mv = moves(m, np.ones(len(m), dtype=bool), 10)
+    flat = mv[5_000:5_990]
+    assert (flat == 0.0).all()
+    assert classes(flat, 0.0).tolist() == [FLAT] * len(flat)
+    with pytest.raises(TypeError):
+        moves(m.astype(float), np.ones(len(m), dtype=bool), 10)
+
+
 def test_test_days_never_change_training_labels() -> None:
     rng = np.random.default_rng(1)
 
-    def day(seed_shift: float) -> np.ndarray:
-        return 100 + np.cumsum(rng.normal(0, 0.01, 500)) + seed_shift
+    def day(seed_shift: int) -> np.ndarray:
+        return 2_000_000 + np.cumsum(rng.integers(-2, 3, 500)) + seed_shift
 
-    train = [day(0), day(1)]
-    test = day(2)
+    train = [day(0), day(1000)]
+    test = day(2000)
     ok = np.ones(500, dtype=bool)
     thr = threshold([moves(m, ok, 10) for m in train])
     before = [classes(moves(m, ok, 10), thr) for m in train]
@@ -196,3 +212,16 @@ def test_the_deeplob_network_runs() -> None:
 
     out = model()(torch.zeros(2, 1, WINDOW, 4 * LEVELS))
     assert tuple(out.shape) == (2, 3)
+
+
+def test_a_file_without_market_hours_is_refused(tmp_path: Path) -> None:
+    msgs = [system(), directory(7, "AAPL"), at(add(7, 1, "B", 100, 1_000_000), T0)]
+    with pytest.raises(ItchError, match="start-of-market-hours"):
+        states(write(tmp_path / "AAPL.itch.gz", msgs))
+
+
+def test_a_file_that_never_closes_is_refused(tmp_path: Path) -> None:
+    msgs = [system(), directory(7, "AAPL"), system(code="Q"),
+            at(add(7, 1, "B", 100, 1_000_000), T0)]  # fmt: skip
+    with pytest.raises(ItchError, match="end-of-market-hours"):
+        states(write(tmp_path / "AAPL.itch.gz", msgs))

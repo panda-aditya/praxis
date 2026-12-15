@@ -16,6 +16,7 @@ action with an ex-date after ``s``.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from bisect import bisect_right
 from collections.abc import Callable, Iterable, Sequence
@@ -23,7 +24,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Literal
 
-from praxis.timeutil import from_iso, to_iso
+from praxis.timeutil import from_iso, require_utc, to_iso
 
 Adjustment = Literal["raw", "split", "total"]
 ActionKind = Literal["split", "cash_dividend"]
@@ -129,6 +130,8 @@ class PriceStore:
         return len(rows)
 
     def write_auctions(self, auctions: Iterable[OpeningAuction], ingested_at: datetime) -> int:
+        """Store auction prices; a stored price replaced by a different one is kept in
+        ``auction_revisions`` first."""
         stamp = to_iso(ingested_at)
         rows = [
             (a.symbol, a.session.isoformat(), a.price, a.size, a.exchange, a.source,
@@ -137,9 +140,39 @@ class PriceStore:
         ]  # fmt: skip
         with self.conn:
             self.conn.executemany(
+                "INSERT INTO auction_revisions (symbol, session, price, size, exchange, "
+                "source, available_at, ingested_at, replaced_at) SELECT symbol, session, "
+                "price, size, exchange, source, available_at, ingested_at, ? "
+                "FROM opening_auctions WHERE symbol = ? AND session = ? "
+                "AND NOT (price IS ? AND size IS ? AND exchange IS ? AND available_at IS ?)",
+                [(stamp, *r[:5], r[6]) for r in rows],
+            )
+            self.conn.executemany(
                 "INSERT OR REPLACE INTO opening_auctions VALUES (?,?,?,?,?,?,?,?)", rows
             )
         return len(rows)
+
+    def auction_revisions(
+        self, symbol: str, start: date, end: date
+    ) -> list[tuple[date, float, datetime, datetime]]:
+        """(session, replaced price, its available_at, when it was replaced), in order of
+        replacement."""
+        rows = self.conn.execute(
+            "SELECT session, price, available_at, replaced_at FROM auction_revisions "
+            "WHERE symbol = ? AND session BETWEEN ? AND ? ORDER BY revision",
+            (symbol, start.isoformat(), end.isoformat()),
+        ).fetchall()
+        return [(date.fromisoformat(d), float(p), from_iso(str(a)), from_iso(str(t)))
+                for d, p, a, t in rows]  # fmt: skip
+
+    def opening_times(self, symbol: str, start: date, end: date) -> dict[date, datetime]:
+        """When each stored opening-auction price became known (its print)."""
+        rows = self.conn.execute(
+            "SELECT session, available_at FROM opening_auctions WHERE symbol = ? "
+            "AND session BETWEEN ? AND ?",
+            (symbol, start.isoformat(), end.isoformat()),
+        ).fetchall()
+        return {date.fromisoformat(d): from_iso(str(a)) for d, a in rows}
 
     def opening_prices(self, symbol: str, start: date, end: date) -> dict[date, float]:
         """Opening-auction price by session (the market's own record, for fills)."""
@@ -160,8 +193,79 @@ class PriceStore:
         return [(date.fromisoformat(d), float(c), str(t)) for d, c, t in rows]
 
     def write_actions(self, actions: Iterable[CorporateAction], ingested_at: datetime) -> int:
+        acts = list(actions)
         with self.conn:
-            return self._insert_actions(actions, ingested_at)
+            old = self._action_rows("id IN (SELECT value FROM json_each(?))",
+                                    (json.dumps(sorted({a.id for a in acts})),))  # fmt: skip
+            n = self._insert_actions(acts, ingested_at)
+            self._log_action_change(old, acts, ingested_at)
+        return n
+
+    def _action_rows(self, where: str, args: tuple[object, ...]) -> list[CorporateAction]:
+        rows = self.conn.execute(
+            "SELECT id, symbol, kind, ex_date, ratio, cash, record_date, payable_date, "
+            f"source, available_at FROM corporate_actions WHERE {where}",
+            args,
+        ).fetchall()
+        return [_action(r) for r in rows]
+
+    def _log_action_change(
+        self, old: Sequence[CorporateAction], new: Sequence[CorporateAction], at: datetime
+    ) -> None:
+        """Record the stored actions a write changed or removed, and the ids it added with
+        them, so ``action_changes`` can undo it. A write that only adds is not recorded."""
+        now = {a.id: a for a in new}
+        gone = [a for a in old if a.id not in now or _action_key(now[a.id]) != _action_key(a)]
+        before = {a.id: a for a in old}
+        if not gone:
+            # A pure addition is recorded only when it brings back an id a recorded change
+            # removed (an action moved to another ticker by a later download), so reads
+            # from before it still see the action where it was.
+            fresh = [i for i in now if i not in before]
+            known = {str(r[0]) for r in self.conn.execute(
+                "SELECT DISTINCT id FROM action_changes WHERE role = 'old' "
+                "AND id IN (SELECT value FROM json_each(?))", (json.dumps(fresh),))}  # fmt: skip
+            if not known:
+                return
+        # Every id the write put in place, new or changed, under its new symbol, so a read
+        # of either ticker sees the change.
+        added = sorted(
+            i for i in now if i not in before or _action_key(before[i]) != _action_key(now[i])
+        )
+        (last,) = self.conn.execute(
+            "SELECT COALESCE(MAX(change), 0) FROM action_changes"
+        ).fetchone()
+        stamp = to_iso(at)
+        self.conn.executemany(
+            "INSERT INTO action_changes VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [(last + 1, "old", a.id, a.symbol, a.kind, a.ex_date.isoformat(), a.ratio, a.cash,
+              a.record_date.isoformat() if a.record_date else None,
+              a.payable_date.isoformat() if a.payable_date else None,
+              a.source, to_iso(a.available_at), stamp) for a in gone]
+            + [(last + 1, "added", i, now[i].symbol, None, None, None, None, None, None, None,
+                None, stamp) for i in added],
+        )  # fmt: skip
+
+    def action_changes(self, symbols: Iterable[str]) -> list[ActionChange]:
+        """Every recorded change touching ``symbols``, oldest first."""
+        syms = sorted(set(symbols))
+        rows = self.conn.execute(
+            "SELECT change, role, id, symbol, kind, ex_date, ratio, cash, record_date, "
+            "payable_date, source, available_at, replaced_at FROM action_changes WHERE change "
+            "IN (SELECT change FROM action_changes WHERE symbol IN "
+            "(SELECT value FROM json_each(?))) ORDER BY change, role, id",
+            (json.dumps(syms),),
+        ).fetchall()
+        out: dict[int, ActionChange] = {}
+        for r in rows:
+            c = out.setdefault(int(r[0]), ActionChange(int(r[0]), from_iso(str(r[12])), (), ()))
+            c = replace(c, symbols=c.symbols | {str(r[3])})
+            if r[1] == "old":
+                c = replace(c, old=(*c.old, _action((r[2], *r[3:12]))))
+            else:
+                c = replace(c, added=(*c.added, str(r[2])))
+            out[c.change] = c
+        return [out[k] for k in sorted(out)]
 
     def _insert_actions(self, actions: Iterable[CorporateAction], ingested_at: datetime) -> int:
         stamp = to_iso(ingested_at)
@@ -200,19 +304,32 @@ class PriceStore:
         syms = sorted(set(symbols))
         acts = [a for a in actions if a.symbol in syms and start <= a.ex_date <= end]
         with self.conn:
+            # Every row the write can replace: the window's, and any stored elsewhere
+            # under an id it brings (an action whose ex-date moved into the window).
+            old = self._action_rows(
+                "(symbol IN (SELECT value FROM json_each(?)) AND ex_date BETWEEN ? AND ?) "
+                "OR id IN (SELECT value FROM json_each(?))",
+                (json.dumps(syms), start.isoformat(), end.isoformat(),
+                 json.dumps(sorted({a.id for a in acts}))),
+            )  # fmt: skip
             self.conn.executemany(
                 "DELETE FROM corporate_actions WHERE symbol = ? AND ex_date BETWEEN ? AND ?",
                 [(s, start.isoformat(), end.isoformat()) for s in syms],
             )
             n = self._insert_actions(acts, ingested_at)
+            self._log_action_change(old, acts, ingested_at)
         return n
 
-    def remove_actions(self, ids: Iterable[str]) -> int:
-        """Delete vendor records found to be wrong (see ``praxis.ingest.corrections``)."""
+    def remove_actions(self, ids: Iterable[str], removed_at: datetime) -> int:
+        """Delete vendor records found to be wrong (see ``praxis.ingest.corrections``),
+        recording the removal in ``action_changes``."""
+        keys = sorted(set(ids))
         with self.conn:
+            old = self._action_rows("id IN (SELECT value FROM json_each(?))", (json.dumps(keys),))
             cur = self.conn.executemany(
-                "DELETE FROM corporate_actions WHERE id = ?", [(i,) for i in sorted(ids)]
+                "DELETE FROM corporate_actions WHERE id = ?", [(i,) for i in keys]
             )
+            self._log_action_change(old, [], removed_at)
         return cur.rowcount
 
     # --- reads ----------------------------------------------------------------------
@@ -226,13 +343,15 @@ class PriceStore:
         adjustment: Adjustment = "raw",
     ) -> list[Bar]:
         """Bars for ``start..end`` known at ``as_of``, optionally adjusted as of then."""
+        as_of = require_utc(as_of)
         rows = self.conn.execute(
-            "SELECT * FROM bars WHERE symbol = ? AND session BETWEEN ? AND ? "
-            "AND available_at <= ? ORDER BY session",
-            (symbol, start.isoformat(), end.isoformat(), to_iso(as_of)),
+            "SELECT * FROM bars WHERE symbol = ? AND session BETWEEN ? AND ? ORDER BY session",
+            (symbol, start.isoformat(), end.isoformat()),
         ).fetchall()
+        # The version held at ``as_of`` first, then whether that version was known then.
         raw = version_at([_bar(r, self._shared) for r in rows],
                          self.earlier_versions(symbol, start, end), as_of)  # fmt: skip
+        raw = [b for b in raw if b.available_at <= as_of]
         if adjustment == "raw" or not raw:
             return raw
         actions = effective(self.actions(symbol, as_of), as_of)
@@ -241,14 +360,17 @@ class PriceStore:
         return adjust(raw, actions, lambda ex: self._close_before(symbol, ex, as_of))
 
     def actions(self, symbol: str, as_of: datetime) -> list[CorporateAction]:
-        """Corporate actions for ``symbol`` known at ``as_of``, by ex-date."""
+        """Corporate actions for ``symbol`` as stored at ``as_of`` (later changes and
+        removals undone) and known then, by ex-date."""
+        as_of = require_utc(as_of)
         rows = self.conn.execute(
             "SELECT id, symbol, kind, ex_date, ratio, cash, record_date, payable_date, "
-            "source, available_at FROM corporate_actions "
-            "WHERE symbol = ? AND available_at <= ? ORDER BY ex_date, id",
-            (symbol, to_iso(as_of)),
+            "source, available_at FROM corporate_actions WHERE symbol = ?",
+            (symbol,),
         ).fetchall()
-        return [_action(r) for r in rows]
+        held = actions_at([_action(r) for r in rows], self.action_changes([symbol]), as_of)
+        return sorted((a for a in held if a.symbol == symbol and a.available_at <= as_of),
+                      key=lambda a: (a.ex_date, a.id))  # fmt: skip
 
     def actions_on(self, ex_date: date, as_of: datetime) -> list[CorporateAction]:
         """Every known action with this ex-date (for applying to holdings)."""
@@ -289,12 +411,19 @@ class PriceStore:
         return {date.fromisoformat(r[0]) for r in rows}
 
     def _close_before(self, symbol: str, ex_date: date, as_of: datetime) -> float | None:
-        row = self.conn.execute(
-            "SELECT close FROM bars WHERE symbol = ? AND session < ? AND available_at <= ? "
-            "ORDER BY session DESC LIMIT 1",
-            (symbol, ex_date.isoformat(), to_iso(as_of)),
-        ).fetchone()
-        return float(row[0]) if row else None
+        """The close of the last session before ``ex_date`` as stored and known at
+        ``as_of``: each bar's version held then, then whether that version was known."""
+        rows = self.conn.execute(
+            "SELECT * FROM bars WHERE symbol = ? AND session < ? ORDER BY session DESC LIMIT 10",
+            (symbol, ex_date.isoformat()),
+        ).fetchall()
+        if not rows:
+            return None
+        bars = [_bar(r, self._shared) for r in rows]
+        held = version_at(bars, self.earlier_versions(symbol, bars[-1].session,
+                                                      bars[0].session), as_of)  # fmt: skip
+        known = [b for b in held if b.available_at <= as_of]
+        return max(known, key=lambda b: b.session).close if known else None
 
 
 def bar_problem(b: Bar) -> str | None:
@@ -445,6 +574,40 @@ def _bar(r: tuple[object, ...], shared: dict[str, object]) -> Bar:
         source=shared.setdefault(source, source),  # type: ignore[arg-type]
         available_at=shared[available],  # type: ignore[arg-type]
     )
+
+
+@dataclass(frozen=True)
+class ActionChange:
+    """One write that changed or removed stored actions: the rows it replaced and the
+    ids it added alongside them, undone for any time before ``replaced_at``."""
+
+    change: int
+    replaced_at: datetime
+    old: tuple[CorporateAction, ...]
+    added: tuple[str, ...]
+    symbols: frozenset[str] = frozenset()  # every symbol the change touched
+
+
+def actions_at(
+    current: Iterable[CorporateAction], changes: Sequence[ActionChange], at: datetime
+) -> list[CorporateAction]:
+    """The actions as stored at ``at``: each change made after then undone, newest first
+    (its added and changed ids taken out, the rows it replaced put back)."""
+    held = {a.id: a for a in current}
+    for c in sorted(changes, key=lambda c: c.change, reverse=True):
+        if c.replaced_at <= at:
+            continue
+        for i in c.added:
+            held.pop(i, None)
+        for a in c.old:
+            held[a.id] = a
+    return list(held.values())
+
+
+def _action_key(a: CorporateAction) -> tuple[object, ...]:
+    """Every stored field of an action except when it was ingested."""
+    return (a.symbol, a.kind, a.ex_date, a.ratio, a.cash, a.record_date, a.payable_date,
+            a.source, a.available_at)  # fmt: skip
 
 
 def _action(r: tuple[object, ...]) -> CorporateAction:

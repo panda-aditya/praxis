@@ -94,7 +94,7 @@ def main() -> None:
     for sym in SYMBOLS:
         st = {d: cached_states(args.itch, args.states, d, sym) for d in all_days}
         feats = {d: F.features(s) for d, s in st.items()}
-        mv = {d: moves(F.mid(st[d]), F.two_sided(st[d]), SIGNAL_K) for d in train}
+        mv = {d: moves(F.mid_units(st[d]), F.two_sided(st[d]), SIGNAL_K) for d in train}
         thr = threshold([mv[d] for d in train])
         x_tr, y_tr = stack(
             [feats[d] for d in train], [classes(mv[d], thr) for d in train], SUBSAMPLE

@@ -31,9 +31,15 @@ def days(itch: Path) -> list[date]:
     )
 
 
+# Bumped whenever ``features.states`` changes what it records, so an old cache is never read.
+# 2: market hours from each file's own system events (a half day ends at its early close).
+STATES_VERSION = 2
+
+
 def cached_states(itch: Path, cache: Path, day: date, symbol: str) -> F.States:
-    """The stock-day's event clock, built once and kept as ``<cache>/<day>/<stock>.npz``."""
-    path = cache / str(day) / f"{symbol}.npz"
+    """The stock-day's event clock, built once and kept as
+    ``<cache>/v<STATES_VERSION>/<day>/<stock>.npz``."""
+    path = cache / f"v{STATES_VERSION}" / str(day) / f"{symbol}.npz"
     if not path.exists():
         F.save(F.states(itch / str(day) / f"{symbol}.itch.gz"), path)
     return F.load(path)

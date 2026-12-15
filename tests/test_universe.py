@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -308,3 +309,82 @@ def test_ticker_history_stops_where_an_earlier_company_left_the_ticker() -> None
     # A loader reads Trane's earlier ticker; the new Ingersoll Rand has none.
     assert u.history_tickers(["TT"], lo, hi, hi) == {"TT", "IR"}
     assert u.history_tickers(["IR"], lo, hi, hi) == {"IR"}
+
+
+def test_an_unverified_change_stops_decisions_from_its_date(sp500: Universe) -> None:
+    pending = sp500.anchor_date + timedelta(days=10)
+    u = Universe(sp500.anchor, sp500.anchor_date, sp500.events, pending)
+    later = u.carried_forward(pending + timedelta(days=5))
+    assert later.unverified_from == pending
+    later.check_verified(pending - timedelta(days=1))  # before it: allowed
+    with pytest.raises(OutOfRangeError, match="not yet updated"):
+        later.check_verified(pending)
+    # A decision on a date the reviewed anchor covers is never refused.
+    u.check_verified(sp500.anchor_date)
+
+
+def test_the_first_unverified_date() -> None:
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parent.parent / "jobs" / "confirm_membership.py"
+    spec = importlib.util.spec_from_file_location("confirm_membership_job", path)
+    assert spec is not None
+    assert spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["confirm_membership_job"] = mod
+    spec.loader.exec_module(mod)
+    anchor, today = date(2026, 12, 7), date(2026, 12, 14)
+    # Lists differ with no dated change: the day after the anchor.
+    assert mod.first_unverified(anchor, today, True, []) == date(2026, 12, 8)
+    # A dated change: its date, even one announced for later.
+    assert mod.first_unverified(anchor, today, True, [date(2026, 12, 10)]) == date(2026, 12, 10)
+    assert mod.first_unverified(anchor, today, False, [date(2026, 12, 22)]) == date(2026, 12, 22)
+    # The lists already differ but the only dated change is ahead: the lists win.
+    assert mod.first_unverified(anchor, today, True, [date(2026, 12, 22)]) == date(2026, 12, 8)
+
+
+def test_a_covered_stop_date_is_replaced_by_a_new_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib.util
+    import sys
+
+    path = Path(__file__).resolve().parent.parent / "jobs" / "confirm_membership.py"
+    spec = importlib.util.spec_from_file_location("confirm_membership_job2", path)
+    assert spec is not None
+    assert spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["confirm_membership_job2"] = mod
+    spec.loader.exec_module(mod)
+    file = tmp_path / "sp500_unverified.csv"
+    monkeypatch.setattr(mod, "UNVERIFIED", file)
+    mod.record_unverified(date(2026, 12, 8), date(2026, 12, 7), "x", date(2026, 12, 1))
+    # Still open: a later date leaves the earlier one.
+    mod.record_unverified(date(2026, 12, 20), date(2026, 12, 14), "y", date(2026, 12, 1))
+    assert "2026-12-08" in file.read_text()
+    # Covered by a reviewed anchor of 10 December: the new date replaces it.
+    mod.record_unverified(date(2026, 12, 20), date(2026, 12, 14), "y", date(2026, 12, 10))
+    assert file.read_text().splitlines()[1].startswith("2026-12-20")
+
+
+def test_an_open_stop_is_found_and_a_covered_one_is_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib.util
+    import sys
+
+    path = Path(__file__).resolve().parent.parent / "jobs" / "confirm_membership.py"
+    spec = importlib.util.spec_from_file_location("confirm_membership_job3", path)
+    assert spec is not None
+    assert spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["confirm_membership_job3"] = mod
+    spec.loader.exec_module(mod)
+    file = tmp_path / "sp500_unverified.csv"
+    monkeypatch.setattr(mod, "UNVERIFIED", file)
+    assert mod.open_stop(date(2026, 12, 1)) is None
+    file.write_text("from_date,found_on,detail\n2026-12-08,2026-12-07,x\n")
+    assert mod.open_stop(date(2026, 12, 1)) == date(2026, 12, 8)
+    assert mod.open_stop(date(2026, 12, 8)) is None  # the reviewed anchor covers it

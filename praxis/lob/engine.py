@@ -26,7 +26,10 @@ marketable when placed: a buy must be below the best ask and a sell above the be
    left of ``s`` fills the strategy order, up to its remaining quantity.
 5. **Trades through its price fill it.** A visible execution on the same side at a worse
    price than the order (lower for a buy, higher for a sell) means every order at the
-   order's price went first, so the order fills in full and ``ahead`` is zero.
+   order's price went first, so ``ahead`` is zero and the order fills from the
+   execution's size. That size is shared once: better-priced strategy orders take it
+   first (rule 8), and only what is left reaches orders at the execution's own price
+   (rule 4), so the strategy never fills more than the message traded.
 6. **An order that would have crossed it fills it.** A historical submit on the other side
    at a price that crosses the order (a sell at or below a strategy buy, a buy at or above
    a strategy sell) would have traded with it. Its size fills the queue ahead first, as
@@ -310,12 +313,15 @@ class LobsterReplay:
                 else:
                     order.ahead = max(0, order.ahead - message.size)  # rule 3
         elif kind == EventType.VisibleExecution:
+            volume = message.size
             for order in self._priority(same):
                 if self._better(order.side, order.price, message.price):
                     order.ahead = 0  # rule 5
-                    self._fill(order, order.remaining, message, 5)
+                    before = order.remaining
+                    self._fill(order, volume, message, 5)
+                    volume -= before - order.remaining
             at_price = [o for o in same if o.price == message.price]
-            self._consume(self._priority(at_price), message.size, message, 4)
+            self._consume(self._priority(at_price), volume, message, 4)
 
         for order in active:
             if order.active:

@@ -37,11 +37,22 @@ LENGTHS = {
     "S": 12, "R": 39, "H": 25, "Y": 20, "L": 26, "A": 36, "F": 40, "E": 31, "C": 36,
     "X": 23, "D": 19, "U": 35, "P": 44, "Q": 40, "B": 19,
 }  # fmt: skip
-OPEN_NS = (9 * 3600 + 30 * 60) * 1_000_000_000
-CLOSE_NS = 16 * 3600 * 1_000_000_000
+OPEN_NS = (9 * 3600 + 30 * 60) * 1_000_000_000  # the usual open, for building test files
+CLOSE_NS = 16 * 3600 * 1_000_000_000  # the usual close; half days close earlier
 CHUNK = 1 << 22
 
 _R = ord("R")
+_S = ord("S")
+
+
+def market_hours_event(msg: bytes) -> str | None:
+    """``"Q"`` (start of market hours) or ``"M"`` (end of market hours) for a market-wide
+    system event, else None. Regular hours are taken from these events in each file, never
+    from a fixed clock, so a half day ends at its own early close."""
+    if msg[0] == _S and msg[1] == 0 and msg[2] == 0 and len(msg) == LENGTHS["S"]:
+        code = chr(msg[11])
+        return code if code in "QM" else None
+    return None
 
 
 class ItchError(ValueError):
@@ -210,7 +221,7 @@ def apply(book: Book, msg: bytes) -> str:
 class Replay:
     symbol: str
     messages: Counter[str] = field(default_factory=Counter)
-    checks: int = 0  # book states checked during regular hours
+    checks: int = 0  # book states checked during market hours
     crossed: int = 0  # of those, how many had best bid >= best ask
     last_bid: int | None = None  # best bid and ask at the last check
     last_ask: int | None = None
@@ -219,13 +230,14 @@ class Replay:
 
 def replay(path: Path, check_every: int = 1000) -> Replay:
     """Rebuild one stock's book from its file, checking it every ``check_every`` book
-    messages during regular hours. A message that does not fit the book raises."""
+    messages during market hours. A message that does not fit the book raises."""
     with gzip.open(path, "rb") as f:
         msgs = frames(f)
         book = Book()
         out: Replay | None = None
         locate = None
         since = 0
+        regular = opened = closed = False
         for msg in msgs:
             if msg[0] == _R and locate is None:
                 locate = (msg[1] << 8) | msg[2]
@@ -233,6 +245,11 @@ def replay(path: Path, check_every: int = 1000) -> Replay:
                 continue
             loc = (msg[1] << 8) | msg[2]
             if loc == 0:
+                ev = market_hours_event(msg)
+                if ev == "Q" and not opened:
+                    regular = opened = True
+                elif ev == "M" and opened:
+                    regular, closed = False, True
                 continue
             if out is None or loc != locate:
                 raise ItchError(f"message for locate {loc} before or outside {path.name}")
@@ -240,7 +257,7 @@ def replay(path: Path, check_every: int = 1000) -> Replay:
             out.messages[t] += 1
             if t in "AFECXDU":
                 since += 1
-                if since >= check_every and OPEN_NS <= _ts(msg) < CLOSE_NS:
+                if since >= check_every and regular:
                     since = 0
                     bid, ask = book.best()
                     out.checks += 1
@@ -249,5 +266,9 @@ def replay(path: Path, check_every: int = 1000) -> Replay:
                     out.last_bid, out.last_ask = bid, ask
     if out is None:
         raise ItchError(f"{path.name} has no directory entry")
+    if not opened:
+        raise ItchError(f"{path.name} has no start-of-market-hours event")
+    if not closed:
+        raise ItchError(f"{path.name} has no end-of-market-hours event after its start")
     out.open_orders = len(book.orders)
     return out

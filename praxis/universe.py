@@ -139,11 +139,26 @@ class Spell:
         return self.start <= on and (self.end is None or on < self.end)
 
 
+# Written by jobs/confirm_membership.py when the index changed in a way the stored files
+# do not hold yet; removed once a reviewed update covers it.
+UNVERIFIED_FILE = "sp500_unverified.csv"
+
+
 class Universe:
     """Point-in-time S&P 500 membership between ``UNIVERSE_START`` and the anchor date."""
 
-    def __init__(self, anchor: Sequence[Constituent], anchor_date: date, events: Sequence[Event]):
+    def __init__(
+        self,
+        anchor: Sequence[Constituent],
+        anchor_date: date,
+        events: Sequence[Event],
+        unverified_from: date | None = None,
+    ):
         self.anchor_date = anchor_date
+        # The first date the stored membership is known to be possibly wrong: the weekly
+        # check found a change it cannot apply alone. ``load`` drops it once the reviewed
+        # anchor reaches it; a carried-forward anchor keeps it.
+        self.unverified_from = unverified_from
         self.anchor = tuple(anchor)
         self.events = tuple(sorted(events, key=Event.sort_key))
         self._renames: dict[date, list[tuple[str, str]]] = {}
@@ -181,7 +196,17 @@ class Universe:
         anchor = [Constituent(r["ticker"], r["name"], r["cik"]) for r in rows]
         changes = (data / "sp500_changes.csv").read_text("utf-8")
         events = [_event(r) for r in csv.DictReader(io.StringIO(changes))]
-        return cls(anchor, date.fromisoformat(anchor_dates.pop()), events)
+        pending = data / UNVERIFIED_FILE
+        unverified = None
+        if pending.is_file():
+            pending_rows = csv.DictReader(io.StringIO(pending.read_text("utf-8")))
+            unverified = min(
+                (date.fromisoformat(r["from_date"]) for r in pending_rows), default=None
+            )
+        anchor_date = date.fromisoformat(anchor_dates.pop())
+        if unverified is not None and unverified <= anchor_date:
+            unverified = None  # the reviewed files cover it
+        return cls(anchor, anchor_date, events, unverified)
 
     def carried_forward(self, on: date, max_days: int = 35) -> Universe:
         """This membership assumed unchanged from the anchor date to ``on``, for live
@@ -194,7 +219,17 @@ class Universe:
                 f"membership data ends {self.anchor_date}, more than {max_days} days before "
                 f"{on}: rebuild it with jobs/build_sp500_universe.py"
             )
-        return Universe(self.anchor, on, self.events)
+        return Universe(self.anchor, on, self.events, self.unverified_from)
+
+    def check_verified(self, on: date) -> None:
+        """Refuse a decision on or after a membership change the weekly check found and
+        the stored files do not yet hold: the index's members that day are not known."""
+        if self.unverified_from is not None and on >= self.unverified_from:
+            raise OutOfRangeError(
+                f"the S&P 500 membership changed from {self.unverified_from} and the "
+                f"membership files are not yet updated (praxis/data/{UNVERIFIED_FILE}); "
+                f"no decision on {on} until they are"
+            )
 
     def _check(self, on: date) -> None:
         if not UNIVERSE_START <= on <= self.anchor_date:

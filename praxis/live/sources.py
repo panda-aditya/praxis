@@ -83,6 +83,7 @@ class StoreTargets:
         equity = cash + sum((q * closes[s] for s, q in held.items()), Decimal(0))
         if not first_build and not is_rebalance(d, calendar.next_session(d), self.schedule):
             return Targets({}, closes, equity, rebalance=False)
+        universe.check_verified(d)
         book = Book(
             cash=float(cash),
             shares={s: float(q) for s, q in held.items()},

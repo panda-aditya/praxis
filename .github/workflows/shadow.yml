@@ -4,15 +4,22 @@ name: Shadow books
 # trade run: 05:30 UTC is 00:30 or 01:30 New York time and 11:00 IST. It keeps its own
 # copy of the data store, so it never writes the store the trade run uses. Its first run
 # starts from the trade run's store and downloads about two years of filing text, which
-# can take a few hours; later runs fetch only what is new.
+# can take a few hours; later runs fetch only what is new. A month-end decision must be
+# recorded before the next open (14:30 UTC, 20:00 IST; 13:30 UTC, 19:00 IST in summer), so
+# a second run at 10:30 UTC (16:00 IST) catches one the first run missed.
 
 on:
   schedule:
     - cron: "30 5 * * 2-6"
+    - cron: "30 10 * * 2-6"
   workflow_dispatch:
     inputs:
       auctions_from:
         description: "Download opening-auction prices again from this date (YYYY-MM-DD)"
+        type: string
+        default: ""
+      repin:
+        description: "Re-pin changed book code, with this reason (counts against every challenger)"
         type: string
         default: ""
 
@@ -110,9 +117,15 @@ jobs:
 
       - name: Record
         id: record
+        env:
+          REPIN: ${{ inputs.repin }}
         run: |
           status=0
-          uv run python jobs/shadow.py record || status=$?
+          if [ -n "$REPIN" ]; then
+            uv run python jobs/shadow.py record --repin "$REPIN" || status=$?
+          else
+            uv run python jobs/shadow.py record || status=$?
+          fi
           echo "status=$status" >> "$GITHUB_OUTPUT"
 
       - name: Push the record

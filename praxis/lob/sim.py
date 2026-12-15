@@ -14,16 +14,18 @@ Assumptions, fixed before any result and stated with the results:
   it, so improving the price is not modelled.
 - **Inventory is marked at the day's last mid**, with no cost to close it.
 
-The conversion keeps regular hours (9:30 to 16:00) and the visible book only: adds,
+The conversion keeps market hours, from the file's own start-of-market-hours event to its
+end-of-market-hours event (so a half day stops at 13:00), and the visible book only: adds,
 executions, cancels, deletes, and replaces (as a delete then an add, as LOBSTER records
-them). Hidden trades, crosses and halts are left out; they fill nothing under the queue
-rule. The book before the open is built from the file and is the replay's starting book.
+them; the strategy acts only after both halves). Hidden trades, crosses and halts are left
+out; they fill nothing under the queue rule. The book before the open is built from the
+file and is the replay's starting book.
 """
 
 from __future__ import annotations
 
 import gzip
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,13 +37,12 @@ from praxis.lob.features import LEVELS, _Sorted, _touched
 from praxis.lob.itch import (
     _U32,
     _U64,
-    CLOSE_NS,
-    OPEN_NS,
     Book,
     ItchError,
     _ts,
     apply,
     frames,
+    market_hours_event,
 )
 from praxis.lob.market_maker import Params, quotes
 
@@ -81,57 +82,87 @@ def _add(msg: bytes, ref: int, side: str, shares: int, price: int) -> bytes:
     )  # fmt: skip
 
 
-def lobster_lines(path: Path) -> Iterator[tuple[str, str]]:
-    """The stock-day's regular-hours book messages as LOBSTER (message, orderbook) lines,
-    with ``LEVELS`` levels a side."""
-    book = Book()
-    levels = _Sorted()
-    locate = None
-    with gzip.open(path, "rb") as f:
-        for msg in frames(f):
-            if msg[0] == _R and locate is None:
-                locate = (msg[1] << 8) | msg[2]
-                continue
-            loc = (msg[1] << 8) | msg[2]
-            if loc == 0 or chr(msg[0]) not in "AFECXDU":
-                continue
-            if loc != locate:
-                raise ItchError(f"message for locate {loc} outside {path.name}")
-            when = _ts(msg)
-            if when >= CLOSE_NS:
-                break
-            t = chr(msg[0])
-            parts: list[tuple[int, int, int, int, str, bytes]] = []
-            if t in "AF":
-                ref = _U64.unpack_from(msg, 11)[0]
-                side = chr(msg[19])
-                shares = _U32.unpack_from(msg, 20)[0]
-                parts.append((1, ref, shares, _U32.unpack_from(msg, 32)[0], side, msg))
-            elif t == "U":
-                old_ref = _U64.unpack_from(msg, 11)[0]
-                o = book.orders[old_ref]
-                new_ref = _U64.unpack_from(msg, 19)[0]
-                shares, price = _U32.unpack_from(msg, 27)[0], _U32.unpack_from(msg, 31)[0]
-                parts.append((3, old_ref, o.shares, o.price, o.side, _delete(msg, old_ref)))
-                parts.append((1, new_ref, shares, price, o.side,
-                              _add(msg, new_ref, o.side, shares, price)))  # fmt: skip
-            else:
-                ref = _U64.unpack_from(msg, 11)[0]
-                o = book.orders[ref]
-                if t in "EC":
-                    parts.append((4, ref, _U32.unpack_from(msg, 19)[0], o.price, o.side, msg))
-                elif t == "X":
-                    n = _U32.unpack_from(msg, 19)[0]
-                    parts.append((3 if n == o.shares else 2, ref, n, o.price, o.side, msg))
+class LobsterLines:
+    """The stock-day's market-hours book messages as LOBSTER (message, orderbook) lines,
+    with ``LEVELS`` levels a side. Iterate it once.
+
+    ``partial`` is True while the line just produced is the first half of a replace (its
+    delete): the book after it is one no participant saw, so the strategy waits for the
+    second half before it acts.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.partial = False
+
+    def __iter__(self) -> Iterator[tuple[str, str]]:
+        path = self.path
+        book = Book()
+        levels = _Sorted()
+        locate = None
+        regular = opened = closed = False
+        with gzip.open(path, "rb") as f:
+            for msg in frames(f):
+                if msg[0] == _R and locate is None:
+                    locate = (msg[1] << 8) | msg[2]
+                    continue
+                loc = (msg[1] << 8) | msg[2]
+                if loc == 0:
+                    ev = market_hours_event(msg)
+                    if ev == "Q":
+                        regular = opened = True
+                    elif ev == "M" and opened:
+                        closed = True
+                        break
+                    continue
+                if chr(msg[0]) not in "AFECXDU":
+                    continue
+                if loc != locate:
+                    raise ItchError(f"message for locate {loc} outside {path.name}")
+                when = _ts(msg)
+                t = chr(msg[0])
+                parts: list[tuple[int, int, int, int, str, bytes]] = []
+                if t in "AF":
+                    ref = _U64.unpack_from(msg, 11)[0]
+                    side = chr(msg[19])
+                    shares = _U32.unpack_from(msg, 20)[0]
+                    parts.append((1, ref, shares, _U32.unpack_from(msg, 32)[0], side, msg))
+                elif t == "U":
+                    old_ref = _U64.unpack_from(msg, 11)[0]
+                    o = book.orders[old_ref]
+                    new_ref = _U64.unpack_from(msg, 19)[0]
+                    shares, price = _U32.unpack_from(msg, 27)[0], _U32.unpack_from(msg, 31)[0]
+                    parts.append((3, old_ref, o.shares, o.price, o.side, _delete(msg, old_ref)))
+                    parts.append((1, new_ref, shares, price, o.side,
+                                  _add(msg, new_ref, o.side, shares, price)))  # fmt: skip
                 else:
-                    parts.append((3, ref, o.shares, o.price, o.side, msg))
-            for kind, ref, size, price, side, raw in parts:
-                touched = _touched(book, raw)
-                apply(book, raw)
-                for sd, p in touched:
-                    levels.sync(book, sd, p)
-                if when >= OPEN_NS:
-                    yield _message(when, kind, ref, size, price, side), _row(levels.top(book))
+                    ref = _U64.unpack_from(msg, 11)[0]
+                    o = book.orders[ref]
+                    if t in "EC":
+                        parts.append((4, ref, _U32.unpack_from(msg, 19)[0], o.price, o.side, msg))
+                    elif t == "X":
+                        n = _U32.unpack_from(msg, 19)[0]
+                        parts.append((3 if n == o.shares else 2, ref, n, o.price, o.side, msg))
+                    else:
+                        parts.append((3, ref, o.shares, o.price, o.side, msg))
+                for j, (kind, ref, size, price, side, raw) in enumerate(parts):
+                    touched = _touched(book, raw)
+                    apply(book, raw)
+                    for sd, p in touched:
+                        levels.sync(book, sd, p)
+                    if regular:
+                        self.partial = j < len(parts) - 1
+                        yield _message(when, kind, ref, size, price, side), _row(levels.top(book))
+        self.partial = False
+        if not opened:
+            raise ItchError(f"{path.name} has no start-of-market-hours event")
+        if not closed:
+            raise ItchError(f"{path.name} has no end-of-market-hours event")
+
+
+def lobster_lines(path: Path) -> LobsterLines:
+    """The stock-day's market-hours book messages as LOBSTER lines (see ``LobsterLines``)."""
+    return LobsterLines(path)
 
 
 @dataclass(frozen=True)
@@ -162,9 +193,11 @@ class DayResult:
 Signal = Callable[[int], int]  # message time -> -1 (down), 0, +1 (up)
 
 
-def simulate(pairs: Iterator[tuple[str, str]], symbol: str, params: Params,
+def simulate(pairs: Iterable[tuple[str, str]], symbol: str, params: Params,
              signal: Signal | None = None) -> DayResult:  # fmt: skip
-    """Run the market maker through one stock-day's LOBSTER lines."""
+    """Run the market maker through one stock-day's LOBSTER lines. When ``pairs`` has a
+    ``partial`` flag (``LobsterLines``), the strategy neither records the book nor acts
+    after the first half of a replace."""
     replay = LobsterReplay.from_lines(pairs)
     out = DayResult(symbol)
     resting: dict[int, int | None] = {1: None, -1: None}  # side -> strategy order id
@@ -187,6 +220,8 @@ def simulate(pairs: Iterator[tuple[str, str]], symbol: str, params: Params,
             if order.remaining == 0:
                 out.filled_orders += 1
         seen = len(replay.fills)
+        if getattr(pairs, "partial", False):
+            continue
         row = replay.row
         assert row is not None
         bids = [lv for lv in row.bids if lv[1] > 0]

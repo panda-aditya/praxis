@@ -74,6 +74,7 @@ def framed(*msgs: bytes) -> bytes:
 def day() -> bytes:
     return framed(
         system("O"),
+        system("Q"),
         directory(1, "AAPL"),
         directory(2, "MSFT"),
         add(1, 10, "B", 100, 1_500_000),
@@ -86,6 +87,7 @@ def day() -> bytes:
         hidden_trade(1),
         add(1, 14, "B", 40, 1_499_000),
         delete(1, 14),
+        system("M"),
         system("C"),
     )
 
@@ -93,7 +95,7 @@ def day() -> bytes:
 def test_frames_survive_any_chunk_size() -> None:
     data = day()
     whole = list(frames(io.BytesIO(data)))
-    assert len(whole) == 14
+    assert len(whole) == 16
     for chunk in (1, 3, 7, 64):
         assert list(frames(io.BytesIO(data), chunk)) == whole
 
@@ -105,12 +107,12 @@ def test_a_cut_file_is_refused() -> None:
 
 def test_split_keeps_each_stock_and_the_market_wide_messages(tmp_path: Path) -> None:
     out = split(io.BytesIO(day()), ["AAPL", "MSFT"], tmp_path, chunk=5)
-    assert out.messages == 14
+    assert out.messages == 16
     assert out.locates == {"AAPL": 1, "MSFT": 2}
     assert out.kept == {"AAPL": 10, "MSFT": 2}
     with gzip.open(tmp_path / "MSFT.itch.gz", "rb") as f:
         msft = list(frames(f))
-    assert [chr(m[0]) for m in msft] == ["S", "R", "A", "S"]
+    assert [chr(m[0]) for m in msft] == ["S", "S", "R", "A", "S", "S"]
     assert not list(tmp_path.glob("*.part"))
 
 
@@ -133,7 +135,10 @@ def test_replay_rebuilds_the_book(tmp_path: Path) -> None:
 
 
 def test_a_crossed_book_is_counted(tmp_path: Path) -> None:
-    data = framed(directory(1, "AAPL"), add(1, 1, "B", 10, 101), add(1, 2, "S", 10, 100))
+    data = framed(
+        system("Q"), directory(1, "AAPL"), add(1, 1, "B", 10, 101), add(1, 2, "S", 10, 100),
+        system("M"),
+    )  # fmt: skip
     (tmp_path / "AAPL.itch.gz").write_bytes(gzip.compress(data))
     r = replay(tmp_path / "AAPL.itch.gz", check_every=1)
     assert r.checks == 2
@@ -152,3 +157,14 @@ def test_messages_that_do_not_fit_the_book_raise() -> None:
     book.take(1, 10)
     assert book.orders == {}
     assert book.levels == {"B": {}, "S": {}}
+
+
+@pytest.mark.parametrize("events", [("O",), ("O", "Q"), ("O", "M", "Q")])
+def test_replay_refuses_a_day_without_ordered_market_hours(
+    tmp_path: Path, events: tuple[str, ...]
+) -> None:
+    data = framed(*[system(e) for e in events[:1]], directory(1, "AAPL"),
+                  add(1, 1, "B", 10, 100), *[system(e) for e in events[1:]])  # fmt: skip
+    (tmp_path / "AAPL.itch.gz").write_bytes(gzip.compress(data))
+    with pytest.raises(ItchError, match="market-hours"):
+        replay(tmp_path / "AAPL.itch.gz")

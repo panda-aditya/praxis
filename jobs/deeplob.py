@@ -102,7 +102,7 @@ def main() -> None:
         mv: dict[Any, dict[int, np.ndarray]] = {}
         for d in fit_days:
             st = load(s, d)
-            mid, valid = F.mid(st), F.two_sided(st)
+            mid, valid = F.mid_units(st), F.two_sided(st)
             mv[d] = {k: moves(mid, valid, k) for k in HORIZONS}
             base[s, d] = D.prepare(st, np.full(len(mid), -1, dtype=np.int8))
             del st
@@ -180,7 +180,7 @@ def main() -> None:
                 continue
             st = load(s, d)
             f_d = F.features(st)
-            mid, valid = F.mid(st), F.two_sided(st)
+            mid, valid = F.mid_units(st), F.two_sided(st)
             for k in HORIZONS:
                 day = D.prepare(st, classes(moves(mid, valid, k), thr[s, k]))
                 idx = D.anchors(day, EVAL_EVERY)
