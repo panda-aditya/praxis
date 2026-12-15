@@ -19,10 +19,12 @@ Paper trading and historical simulation only. No real money is traded, and nothi
 | Sharpe ratio | 0.23 |
 | Worst drawdown | −8.74% |
 | Annual turnover | 4.2× |
-| Configurations tried | 10 |
-| Deflated Sharpe ratio | 0.305 |
+| Configurations tried | 23 |
+| Deflated Sharpe ratio | 0.196 |
 
-A deflated Sharpe ratio below 0.95 means the result can't be told apart from the best of ten tries by luck, and this one can't. It is traded anyway, to test the machinery end to end and to measure the gap between the backtest and real fills. A variant that weighted the factors by their trailing information coefficient failed both tests set for it before it ran (Sharpe 0.15 over the same years), and was not adopted.
+A deflated Sharpe ratio below 0.95 means the result can't be told apart from the best of the configurations tried by luck, and this one can't (it was 0.305 when ten had been tried). It is traded anyway, to test the machinery end to end and to measure the gap between the backtest and real fills. A variant that weighted the factors by their trailing information coefficient failed both tests set for it before it ran (Sharpe 0.15 over the same years), and was not adopted.
+
+**A pre-declared improvement round** ([`reports/p12a.md`](reports/p12a.md)) tried four new signals (quality, accounting revisions, the price reaction to earnings releases and how much a company rewrites its Risk Factors), blends of them, and a ridge model, under rules fixed before any ran. None passed, so the live strategy is unchanged. The next model is chosen on sessions nobody has seen: three candidates run beside the incumbent as simulated books from 16 December 2026 and are judged on 2027 by a rule fixed in advance ([`praxis/research/shadow.py`](praxis/research/shadow.py)).
 
 **Factors**, month ends 2017 to 2025 ([`reports/factors.md`](reports/factors.md)): only gross profitability's rank IC is significant (+0.019, t = 2.15). Book-to-price was negative at every horizon over this period, and momentum showed nothing at one month.
 
