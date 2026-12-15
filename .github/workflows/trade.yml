@@ -11,9 +11,14 @@ name: Trade
 # run left it, and the live job pushes the journal after recording its orders and before
 # sending any of them (jobs/push_journal.sh).
 
+#
+# GitHub may delay or drop a scheduled run, so two backup times follow. A backup run that
+# finds the session's batch already finished stops at once, writing and sending nothing.
 on:
   schedule:
     - cron: "30 1 * * 2-6"
+    - cron: "45 2 * * 2-6"
+    - cron: "15 4 * * 2-6"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -29,9 +34,12 @@ permissions:
   contents: write
 
 # One run at a time, and a queued run waits instead of cancelling the one in progress.
+# queue: max keeps every pending run (up to 100) instead of letting a newer one replace
+# it, so a backup schedule time can never displace a person's --acknowledge run.
 concurrency:
   group: trade
   cancel-in-progress: false
+  queue: max
 
 defaults:
   run:
@@ -60,9 +68,21 @@ jobs:
       - name: Install (locked)
         run: uv sync --locked
 
+      # Read-only: a backup schedule time whose session a run already finished stops
+      # here, before any download. Dry runs always run.
+      - name: Check whether tonight's session is already done
+        id: done
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then finished=false; else
+            finished=$(uv run python -m praxis.live.run_day --check-finished ${ACKNOWLEDGE:+--acknowledge "$ACKNOWLEDGE"})
+          fi
+          echo "finished=$finished" >> "$GITHUB_OUTPUT"
+          if [ "$finished" = "true" ]; then echo "a run already finished tonight's session: nothing to do"; fi
+
       # v2: stores built before bars were requested by ticker-at-the-time held other
       # securities' prices under reused tickers, and must not be restored.
       - name: Restore the data store
+        if: steps.done.outputs.finished != 'true'
         uses: actions/cache/restore@v4
         with:
           path: data/praxis.sqlite
@@ -72,6 +92,7 @@ jobs:
       # A restored store gets the last 21 days, plus the full lookback for any ticker
       # whose stored history is short (a first download that stopped part way).
       - name: Ingest prices
+        if: steps.done.outputs.finished != 'true'
         id: prices
         run: |
           full=$(date -u -d '430 days ago' +%F)
@@ -80,18 +101,20 @@ jobs:
           tail -n 25 ingest-prices.log
 
       - name: Ingest filings (new companies, and new 10-Ks and 10-Qs from EDGAR's daily index)
+        if: steps.done.outputs.finished != 'true'
         run: uv run python jobs/ingest_fundamentals.py --recent-days 20 | tail -n 5
 
       # Saved only when the price download succeeded, so a partial store is never the
       # starting point of a later run (a failed filings step still saves the prices).
       - name: Save the data store
-        if: always() && steps.prices.outcome == 'success'
+        if: always() && steps.done.outputs.finished != 'true' && steps.prices.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: data/praxis.sqlite
           key: praxis-data-v2-${{ github.run_id }}
 
       - name: Run the day
+        if: steps.done.outputs.finished != 'true'
         run: |
           args=(--persist-cmd "bash jobs/push_journal.sh")
           if [ "$DRY_RUN" = "true" ]; then args=(--dry-run); fi
@@ -105,5 +128,5 @@ jobs:
           uv run python -m praxis.live.run_day "${args[@]}"
 
       - name: Push the journal
-        if: always() && env.DRY_RUN != 'true'
+        if: always() && env.DRY_RUN != 'true' && steps.done.outputs.finished == 'false'
         run: bash jobs/push_journal.sh

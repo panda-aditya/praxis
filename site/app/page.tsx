@@ -303,7 +303,10 @@ export default function Page() {
               <p>
                 <b>Limits.</b> Free data only: prices from Alpaca from 2016, filings from SEC EDGAR. The backtest
                 fills an order at the opening-auction price when that price is inside the order&apos;s limit, and the
-                paper account simulates its fills too, so neither tests a real place in the queue. The backtest sends a
+                paper account simulates its fills too, so neither tests a real place in the queue. The paper account
+                treats an opening-auction order as a market order at the opening quote, cancels it 30 seconds after the
+                open, and decides at random whether and how much it fills, so many orders go unfilled where a real
+                account would fill them in the auction. The backtest sends a
                 long-to-short flip as one order and leaves a missed order until the next rebalance; the paper account
                 flips over two sessions and tops missed orders up for five. See the{" "}
                 <a className="underline" href={`${BLOB}/README.md`} target="_blank" rel="noopener noreferrer">

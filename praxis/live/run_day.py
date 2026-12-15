@@ -130,6 +130,17 @@ class Outcome:
     retry: bool
 
 
+def nothing_to_do(journal: Journal, trade: date, acknowledge: str | None) -> bool:
+    """A live run for ``trade`` has nothing left to do: a run finished its batch, every
+    approved order reached the broker, no failed run waits, and no person is clearing
+    one."""
+    return (
+        acknowledge is None
+        and journal.unresolved_failure() is None
+        and journal.session_finished(trade)
+    )
+
+
 def sessions_for(now: datetime) -> tuple[date, date]:
     """The last session that has closed by ``now``, and the session after it."""
     now = require_utc(now)
@@ -207,6 +218,12 @@ def _start(
     now = clock()
     decision, trade = sessions_for(now)
     run_id = f"{trade:%Y%m%d}-{uuid.uuid4().hex[:8]}"
+    if not dry_run and nothing_to_do(journal, trade, acknowledge):
+        # The workflow has backup schedule times in case one is dropped: once a run has
+        # finished this session's batch, a later run that night stops here, before the
+        # order window check, writing and sending nothing.
+        log(f"a run already finished the batch for {trade}: nothing to do")
+        return Outcome(run_id, decision, trade, [], [], 0, True)
     if not dry_run and not in_order_window(now, decision, trade):
         raise RunError(
             f"{now:%Y-%m-%d %H:%M} UTC is outside the opening-auction order window for "
@@ -569,7 +586,17 @@ def main(argv: list[str] | None = None) -> int:
         help="accept that session's unexplained differences (with --note)",
     )
     ap.add_argument("--note", default="")
+    ap.add_argument(
+        "--check-finished",
+        action="store_true",
+        help="print 'true' if tonight's session needs no live run (read-only), else 'false'",
+    )
     args = ap.parse_args(argv)
+
+    if args.check_finished:
+        _, trade = sessions_for(utc_now())
+        print("true" if nothing_to_do(Journal(args.journal), trade, args.acknowledge) else "false")
+        return 0
 
     if not args.dry_run and not args.accept and not args.persist_cmd:
         print(

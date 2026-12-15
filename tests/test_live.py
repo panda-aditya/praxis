@@ -36,6 +36,7 @@ from praxis.live.run_day import (
     Targets,
     accept,
     in_order_window,
+    nothing_to_do,
     run,
     sessions_for,
 )
@@ -993,6 +994,7 @@ def test_a_failed_cancel_after_a_refusal_is_finished_by_the_retry(journal: Journ
     assert (out.retry, out.sent) == (True, 0)
     assert not [o for o in broker.book.values() if o.is_open]
     assert [e.kind for e in journal.events()].count("cancel_confirmed") == 1
+    assert journal.session_finished(TUESDAY)  # confirmed: a backup run has nothing to do
 
 
 def test_a_real_run_needs_a_journal_save(journal: Journal) -> None:
@@ -1069,3 +1071,62 @@ def test_the_equity_history_asks_for_an_end_date() -> None:
     Spy(AlpacaKeys("k", "s")).daily_equity(date(2026, 12, 4), date(2027, 3, 1))
     assert seen[0]["start"] == "2026-12-04"
     assert seen[0]["end"] == "2027-03-01"
+
+
+def test_a_backup_run_after_a_finished_batch_writes_and_sends_nothing(journal: Journal) -> None:
+    broker = FakeBroker()
+    first = go(broker, journal, FakeSource(WEIGHTS, CLOSES))
+    assert first.sent
+    assert journal.session_finished(TUESDAY)
+    events = len(journal.events())
+    # a backup schedule time, even one GitHub delays past the order window
+    source = FakeSource({"ZZZ": 0.5}, CLOSES)
+    out = go(broker, journal, source, at=MONDAY_EVENING + timedelta(hours=14))
+    assert out.retry
+    assert out.sent == 0
+    assert not out.planned
+    assert source.calls == 0
+    assert len(journal.events()) == events
+    assert broker.submits == first.sent
+
+
+def test_a_failed_run_is_still_completed_by_a_retry_not_skipped(journal: Journal) -> None:
+    broker = crashed_batch(journal)
+    assert not journal.session_finished(TUESDAY)
+    out = go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=RETRY_AT)
+    assert out.retry
+    assert out.sent == 2
+    assert journal.session_finished(TUESDAY)
+
+
+def test_an_approved_intent_never_submitted_leaves_the_session_open(journal: Journal) -> None:
+    # A run that finished with two approved orders unsent (skipped as not yet shortable,
+    # say): the backup run must still check and send them.
+    broker = crashed_batch(journal)
+    crashed = next(e["run_id"] for e in journal.events() if e.kind == "run_started")
+    journal.append("run_finished", MONDAY_EVENING, run_id=crashed, planned=4, approved=4,
+                   sent=2)  # fmt: skip
+    assert journal.unresolved_failure() is None
+    assert not journal.session_finished(TUESDAY)
+    assert not nothing_to_do(journal, TUESDAY, None)
+    out = go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=RETRY_AT)
+    assert out.sent == 2
+
+
+def test_an_acknowledgement_is_never_skipped(journal: Journal) -> None:
+    go(FakeBroker(), journal, FakeSource(WEIGHTS, CLOSES))
+    assert nothing_to_do(journal, TUESDAY, None)
+    assert not nothing_to_do(journal, TUESDAY, "20261215-1a2b3c4d")
+
+
+def test_an_order_skipped_on_a_retry_is_sent_by_a_later_backup_run(journal: Journal) -> None:
+    broker = crashed_batch(journal)  # AAA sent, BBB accepted unseen, CCC and DDD not sent
+    broker.not_lendable.add("BBB")
+    broker.not_lendable.add("DDD")
+    go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=RETRY_AT)
+    assert not journal.session_finished(TUESDAY)
+    broker.not_lendable.clear()
+    out = go(broker, journal, FakeSource(WEIGHTS, CLOSES), at=RETRY_AT + timedelta(minutes=5))
+    assert out.retry
+    assert len(broker.book) == 4
+    assert journal.session_finished(TUESDAY)

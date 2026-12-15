@@ -177,6 +177,34 @@ class Journal:
             e.kind == "intents_recorded" and e["trade_session"] == day for e in self.events()
         )
 
+    def session_finished(self, trade_session: date) -> bool:
+        """Whether a live run for ``trade_session`` finished and every approved intent of
+        its batch reached the broker. Only then has a later run that night nothing left
+        to do, and the backup schedule times stop on it. An approved intent skipped or
+        never sent (a symbol not yet shortable) or a cancellation not yet confirmed leaves
+        the session to the ordinary retry, which checks it again."""
+        day = trade_session.isoformat()
+        events = self.events()
+        started = {
+            e["run_id"] for e in events if e.kind == "run_started" and e["trade_session"] == day
+        }
+        if not any(e.kind == "run_finished" and e["run_id"] in started for e in events):
+            return False
+        if self.batch_cancelled(trade_session):
+            # Cancelled after a refusal: done once a run confirmed every order ended.
+            return any(e.kind == "cancel_confirmed" and e["trade_session"] == day for e in events)
+        approved = {
+            i["client_order_id"]
+            for i in self.intents(trade_session)
+            if i.data.get("risk", {}).get("approved")
+        }
+        submitted = {
+            e["client_order_id"]
+            for e in events
+            if e.kind == "submitted" and "client_order_id" in e.data
+        }
+        return approved <= submitted
+
     def unresolved_failure(self) -> Event | None:
         """The latest run that started but never finished, unless a person has
         acknowledged it. Such a run blocks trading until acknowledged."""
