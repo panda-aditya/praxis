@@ -503,3 +503,27 @@ def test_a_bar_is_read_as_stored_at_the_decision(tmp_path: Path) -> None:
     (after,) = store.bars("AAA", d, d, datetime(2024, 3, 11, 21, tzinfo=UTC))
     assert after.close == 10.5
     assert store.first_sessions() == {"AAA": d}
+
+
+def test_sec_fetch_retries_a_body_cut_off_mid_transfer(monkeypatch: pytest.MonkeyPatch) -> None:
+    import gzip
+
+    from praxis.ingest import sec_facts
+
+    whole = gzip.compress(b'{"filings": []}')
+    calls = {"n": 0}
+
+    class Resp(io.BytesIO):
+        headers: ClassVar[dict[str, str]] = {"Content-Encoding": "gzip"}
+
+        def __enter__(self) -> Resp:
+            return self
+
+    def urlopen(req: urllib.request.Request, timeout: float) -> Resp:
+        calls["n"] += 1
+        return Resp(whole[:-8] if calls["n"] == 1 else whole)
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    fetch = sec_facts.http_fetch("praxis test", min_interval=0.0, pause=0.0)
+    assert fetch("https://data.sec.gov/x.json") == b'{"filings": []}'
+    assert calls["n"] == 2

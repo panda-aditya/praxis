@@ -24,6 +24,7 @@ import re
 import time
 import urllib.error
 import urllib.request
+import zlib
 from collections.abc import Callable, Iterable
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -70,7 +71,8 @@ def http_fetch(
                     time.sleep(pause * 2**attempt)
                     continue
                 raise SecError(f"HTTP {e.code} for {url}") from None
-            except (OSError, http.client.HTTPException) as e:
+            # A body cut off mid-transfer fails to decompress (EOFError, zlib.error).
+            except (OSError, http.client.HTTPException, EOFError, zlib.error) as e:
                 if attempt < retries:
                     time.sleep(pause * 2**attempt)
                     continue
