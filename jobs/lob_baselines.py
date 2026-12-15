@@ -153,6 +153,12 @@ def render(r: dict[str, Any]) -> str:
         "",
         "- About twenty sample days: enough to split by day, not enough for claims about "
         "regimes. The test days are years after the training days.",
+        "- Stock splits fall between the training and test days (AAPL 4:1 in August 2020, "
+        "AMZN and GOOG 20:1 in mid-2022). A one-tick move is a larger share of the price "
+        "after a split and share counts are larger, so the training thresholds and "
+        "order-flow scales fit the test days less well; this is why the test label mix "
+        "differs so much for AMZN and GOOG. The labels were fixed before the results and "
+        "are left as they are.",
         "- Accuracy is about direction only; P16 tests whether any of it pays after the "
         "spread and adverse selection.",
         "",
