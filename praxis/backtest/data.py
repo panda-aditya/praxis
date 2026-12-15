@@ -90,6 +90,10 @@ class MemoryPrices:
         i = bisect_left(days, session)
         return self._bars[symbol][i] if i < len(days) and days[i] == session else None
 
+    def has_auction(self, symbol: str, session: date) -> bool:
+        """Whether the session's opening-auction price is stored for the symbol."""
+        return session in self._opening.get(symbol, {})
+
     def last_bar_before(self, symbol: str, session: date) -> Bar | None:
         days = self._sessions.get(symbol)
         if not days:

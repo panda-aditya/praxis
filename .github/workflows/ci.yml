@@ -55,3 +55,7 @@ jobs:
       - name: Trial registry and live journal are append-only
         shell: bash
         run: uv run python jobs/check_registry.py --against "${{ github.event.pull_request.base.sha || github.event.before }}"
+
+      - name: Shadow-book journal is append-only
+        shell: bash
+        run: uv run python jobs/check_shadow.py --against "${{ github.event.pull_request.base.sha || github.event.before }}"

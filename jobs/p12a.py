@@ -25,7 +25,7 @@ import time
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -33,46 +33,33 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from praxis import calendar  # noqa: E402
-from praxis.backtest.costs import CostModel  # noqa: E402
 from praxis.backtest.data import load_fundamentals, load_market  # noqa: E402
 from praxis.backtest.engine import Config, Result, run  # noqa: E402
-from praxis.backtest.pit import PointInTime  # noqa: E402
 from praxis.evaluation.trials import Registry  # noqa: E402
 from praxis.evaluation.version import code_version  # noqa: E402
 from praxis.ingest.sec_events import ReleaseStore  # noqa: E402
 from praxis.portfolio.report import performance  # noqa: E402
 from praxis.portfolio.strategy import INCUMBENT, Decision, FactorPortfolio  # noqa: E402
-from praxis.quarters import Quarters, revisions  # noqa: E402
 from praxis.research import challengers as ch  # noqa: E402
 from praxis.research.executable import known_at, labels_between  # noqa: E402
+from praxis.research.sleeve_inputs import STRESS, build_sleeves  # noqa: E402
 from praxis.signals.sleeves import (  # noqa: E402
     SLEEVE_VERSION,
     SLEEVES,
     Drift,
-    History,
-    Quality,
-    RevisionSleeve,
-    RiskFactorStability,
-    issuer_quarter_events,
 )
 from praxis.store.facts import FactStore  # noqa: E402
 from praxis.store.prices import PriceStore  # noqa: E402
 from praxis.store.schema import connect  # noqa: E402
-from praxis.text.finbert import MODEL, REVISION  # noqa: E402
-from praxis.text.signals import TextHistory  # noqa: E402
 from praxis.text.store import TextStore  # noqa: E402
 from praxis.universe import CikMap, Universe  # noqa: E402
 
 START, END = date(2017, 1, 1), date(2025, 12, 31)
 DEV = (date(2020, 1, 1), date(2025, 12, 31))
 WARM_UP = timedelta(days=400)
-STRESS = CostModel(half_spread_bps=5.0, slippage_bps=5.0, borrow_bps_per_year=100.0)
-EVERYTHING = datetime(2100, 1, 1, tzinfo=UTC)
 RIDGE = "ridge"
 FIXED = "fixed_blend"
 FEATURES = [INCUMBENT, *SLEEVES]
-
-Sleeve = Callable[[PointInTime, Sequence[str]], dict[str, float]]
 
 
 def configurations() -> dict[str, dict[str, float]]:
@@ -83,24 +70,6 @@ def configurations() -> dict[str, dict[str, float]]:
         out[f"{s}_blend"] = {INCUMBENT: 0.75, s: 0.25}
     out[FIXED] = {INCUMBENT: 0.5, **{s: 0.125 for s in SLEEVES}}
     return out
-
-
-class Cached:
-    """A sleeve computed once per decision and stock list, shared by every configuration.
-    Anything else (an event sleeve's ``changes_on``) is the sleeve's own."""
-
-    def __init__(self, sleeve: Sleeve):
-        self.sleeve = sleeve
-        self.cache: dict[tuple[date, tuple[str, ...]], dict[str, float]] = {}
-
-    def __call__(self, pit: PointInTime, tickers: Sequence[str]) -> dict[str, float]:
-        key = (pit.session, tuple(sorted(tickers)))
-        if key not in self.cache:
-            self.cache[key] = self.sleeve(pit, tickers)
-        return self.cache[key]
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self.sleeve, name)
 
 
 RIDGE_PROCEDURE = {
@@ -222,23 +191,13 @@ def main() -> None:
     # the first quality months need the members and bars of that warm-up year too.
     market = load_market(PriceStore(conn), universe, args.start - WARM_UP, args.end)
     fundamentals = load_fundamentals(FactStore(conn), ciks)
-    store = FactStore(conn)
-    filings = {c: store.filings(c) for c in fundamentals.facts}
-    quarters = {c: Quarters.from_facts(f.facts) for c, f in fundamentals.facts.items()}
-    events = {c: revisions(filings[c], fundamentals.facts[c].facts, q) for c, q in quarters.items()}
     releases = ReleaseStore(conn).all()
     if not releases:
         raise SystemExit("no results releases: run jobs/ingest_results.py first")
     text = TextStore.open(args.text_db)
-    texts = TextHistory({c: text.features(c, EVERYTHING, MODEL, REVISION) for c in text.ciks()})
-    history = History(universe, ciks, fundamentals.sectors)
-    drift = Drift(issuer_quarter_events(releases, filings), history, market)
-    sleeves: dict[str, Sleeve] = {
-        "quality": Cached(Quality(quarters, history)),
-        "revision": Cached(RevisionSleeve(events, ciks)),
-        "drift": Cached(drift),
-        "risk_factor_stability": Cached(RiskFactorStability(texts, ciks)),
-    }
+    sleeves, drift = build_sleeves(
+        FactStore(conn), fundamentals, releases, text, universe, ciks, market
+    )
     print(f"loaded in {time.perf_counter() - t0:.0f}s", flush=True)
 
     config = Config(args.start, args.end, schedule="monthly")
