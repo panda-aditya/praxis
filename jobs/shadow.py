@@ -212,13 +212,16 @@ def record(
         strategy = make()
         result = run(strategy, market, universe, config, fundamentals)
         stressed = run(make(), market, universe, replace(config, costs=STRESS), fundamentals)
-        # A fill at a session's first trade because its auction price is missing waits
+        # An order priced at a session's first trade because its auction price is missing
+        # (filled or not, in either book) waits
         # (up to FINAL sessions; the source sometimes never has one) for the price, so the
         # session is not sealed before a late price can arrive.
-        for f in result.fills:
-            recent = len([x for x in done if x > f.session]) < FINAL
-            if recent and f.session <= through and not market.has_auction(f.symbol, f.session):
-                through = calendar.previous_session(f.session)
+        attempted = [(f.session, f.symbol) for f in [*result.fills, *stressed.fills]]
+        attempted += [(u.session, u.symbol) for u in [*result.unfilled, *stressed.unfilled]]
+        for session, symbol in attempted:
+            recent = len([x for x in done if x > session]) < FINAL
+            if recent and session <= through and not market.has_auction(symbol, session):
+                through = calendar.previous_session(session)
         for d, row in shadow.book_days(result, stressed).items():
             sessions.setdefault(d, {})[book] = row
         decisions[book] = shadow.decision_weights(strategy.decisions)

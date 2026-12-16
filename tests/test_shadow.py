@@ -423,6 +423,13 @@ def test_the_pin_covers_every_module_the_job_loads(tmp_path: Path) -> None:
         "import sys, runpy, pathlib\n"
         f"sys.argv=['jobs/shadow.py','ack','--journal',{journal!r}]\n"
         "runpy.run_path('jobs/shadow.py', run_name='__main__')\n"
+        "for job in ('jobs/ingest_prices.py','jobs/ingest_auctions.py',\n"
+        "            'jobs/ingest_fundamentals.py'):\n"
+        " sys.argv=[job,'--help']\n"
+        " try:\n"
+        "  runpy.run_path(job, run_name='__main__')\n"
+        " except SystemExit:\n"
+        "  pass\n"
         "sys.argv=['jobs/check_shadow.py']\n"
         "try:\n"
         " runpy.run_path('jobs/check_shadow.py', run_name='__main__')\n"
@@ -441,7 +448,9 @@ def test_the_pin_covers_every_module_the_job_loads(tmp_path: Path) -> None:
     loaded = [line.split(" ", 1)[1] for line in out if line.startswith("PINCHECK ")]
     assert "jobs/check_registry.py" in loaded  # the ack step ran
     # The push runs both entry scripts; what they import is in ``loaded``.
-    assert {"jobs/shadow.py", "jobs/check_shadow.py"} <= set(shadow.PINNED_CODE)
+    assert {"jobs/shadow.py", "jobs/check_shadow.py", "jobs/ingest_prices.py"} <= set(
+        shadow.PINNED_CODE
+    )
     assert sorted(set(loaded) - set(shadow.PINNED_CODE)) == []
 
 

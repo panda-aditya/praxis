@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Protocol
 
 from praxis import calendar, chain
-from praxis.live.broker import Broker, Position
+from praxis.live.broker import FINAL_STATUSES, Broker, Position
 from praxis.live.journal import Event, Journal, JournalError
 from praxis.live.orders import (
     Planned,
@@ -253,7 +253,7 @@ def _start(
         late = [
             o
             for o in broker.orders(status="open")
-            if o.is_open
+            if o.status not in FINAL_STATUSES
             and o.client_order_id.startswith("px-")
             and not o.client_order_id.startswith(f"px-{trade:%Y%m%d}-")
         ]
@@ -368,7 +368,7 @@ def _run(
         sent = send_batch(journal, broker, run_id, trade, clock, deadline, recheck)
         return Outcome(run_id, decision, trade, [], [], sent, True)
 
-    open_orders = [o for o in broker.orders(status="open") if o.is_open]
+    open_orders = [o for o in broker.orders(status="open") if o.status not in FINAL_STATUSES]
     if open_orders:
         ids = ", ".join(o.client_order_id for o in open_orders[:5])
         raise RunError(f"{len(open_orders)} orders are still open ({ids}); nothing is sent")

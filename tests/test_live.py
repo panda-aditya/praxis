@@ -365,6 +365,27 @@ def test_the_kill_switch_stops_every_order(journal: Journal) -> None:
     assert broker.submits == 0
 
 
+def test_an_order_in_a_status_this_code_does_not_know_stops_the_run(journal: Journal) -> None:
+    from dataclasses import replace as dc_replace
+
+    class OpenListing(FakeBroker):
+        # The broker's own open list, whatever the statuses in it.
+        def orders(
+            self, *, after: datetime | None = None, status: str = "all"
+        ) -> list[BrokerOrder]:
+            if status == "open":
+                return [o for o in self.book.values() if o.status != "filled"]
+            return super().orders(after=after, status=status)
+
+    broker = OpenListing()
+    go(broker, journal, FakeSource(WEIGHTS, CLOSES))
+    for cid, o in list(broker.book.items()):
+        broker.book[cid] = dc_replace(o, status="suspended")
+    with pytest.raises(RunError, match="still open"):
+        go(broker, Journal(journal.path.with_name("other.jsonl")), FakeSource(WEIGHTS, CLOSES),
+           at=TUESDAY_EVENING)  # fmt: skip
+
+
 def test_open_orders_stop_the_run(journal: Journal) -> None:
     broker = FakeBroker()
     go(broker, journal, FakeSource(WEIGHTS, CLOSES))

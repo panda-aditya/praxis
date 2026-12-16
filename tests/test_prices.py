@@ -332,6 +332,19 @@ def test_a_snapshot_keeps_an_auction_price_hidden_until_it_printed(store: PriceS
     assert market.as_of(printed).has_auction("XYZ", d)
 
 
+def test_an_auction_inside_a_second_is_hidden_until_that_second_ends(store: PriceStore) -> None:
+    from praxis.backtest.data import MemoryPrices
+    from praxis.store.prices import OpeningAuction
+
+    d = SESSIONS[2]
+    whole = calendar.session_open(d)
+    printed = whole + timedelta(milliseconds=900)
+    store.write_auctions([OpeningAuction("XYZ", d, 103.9, 500.0, "Q", "test", printed)], NOW)
+    market = MemoryPrices.from_store(store, ["XYZ"], SESSIONS[0], SESSIONS[-1])
+    assert not market.as_of(whole + timedelta(milliseconds=100)).has_auction("XYZ", d)
+    assert market.as_of(whole + timedelta(seconds=1)).has_auction("XYZ", d)
+
+
 def test_a_ticker_move_split_across_downloads_is_undone() -> None:
     store = PriceStore(connect(":memory:"))
     ex = date(2026, 12, 10)

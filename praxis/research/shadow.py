@@ -93,12 +93,15 @@ CANDIDATES: dict[str, dict[str, float]] = {
 BASELINE = "incumbent"
 
 # The code that computes, records and publishes the books (every module the job's
-# subcommands load, the dependency lock, the push script and the workflow), pinned at the
-# first run. Data files (membership, corrections) are inputs read point in time, not code,
-# so they are not pinned.
+# subcommands and the workflow's ingestion jobs load, the dependency lock, the push
+# script and the workflow), pinned at the first run. Data files (membership, corrections)
+# are inputs read point in time, not code, so they are not pinned.
 PINNED_CODE = (
     "jobs/check_registry.py",
     "jobs/check_shadow.py",
+    "jobs/ingest_auctions.py",
+    "jobs/ingest_fundamentals.py",
+    "jobs/ingest_prices.py",
     "jobs/shadow.py",
     "praxis/__init__.py",
     "praxis/backtest/__init__.py",
@@ -115,6 +118,9 @@ PINNED_CODE = (
     "praxis/evaluation/version.py",
     "praxis/fundamentals.py",
     "praxis/ingest/__init__.py",
+    "praxis/ingest/alpaca_bars.py",
+    "praxis/ingest/corrections.py",
+    "praxis/ingest/sec_index.py",
     "praxis/ingest/sec_events.py",
     "praxis/ingest/sec_facts.py",
     "praxis/live/__init__.py",
@@ -133,6 +139,7 @@ PINNED_CODE = (
     "praxis/signals/factors.py",
     "praxis/signals/sleeves.py",
     "praxis/store/__init__.py",
+    "praxis/store/coverage.py",
     "praxis/store/facts.py",
     "praxis/store/prices.py",
     "praxis/store/schema.py",

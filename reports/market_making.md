@@ -6,7 +6,7 @@ Quotes: 100 shares at the best bid and ask, moved back 1 tick per 100 shares of 
 
 ## Every day, without the signal
 
-| Stock | Days | Quotes | Fill rate | Shares | Queue ahead at quote (median) | Queue ahead, filled quotes | Spread capture | Adverse selection | Inventory | Total |
+| Stock | Days | Quotes | Fill rate | Shares | Queue ahead at quote (median) | Queue ahead per fill (median of daily medians) | Spread capture | Adverse selection | Inventory | Total |
 |---|---|---|---|---|---|---|---|---|---|---|
 | AAPL | 22 | 3,586,087 | 2.9% | 14,617,760 | 100 | 100 | $132,470.74 | $-181,739.34 | $-1,526.32 | $-50,794.92 |
 | AMZN | 22 | 2,749,950 | 1.5% | 6,952,171 | 52 | 75 | $110,804.95 | $-141,653.30 | $-2,618.20 | $-33,466.56 |
@@ -34,6 +34,6 @@ The signal withdraws the bid when the classifier predicts the mid falls, and the
 ## Limits
 
 - The queue position is modelled from the recorded book (Fulcrum's queue rule): an order joins the back of its price and moves up as orders ahead of it cancel or trade.
-- Hidden orders, auctions and halts are left out and fill nothing.
+- Hidden orders and auctions are left out and fill nothing. Trading halts are not modelled: the simulation ignores the feed's trading-state messages, so it could fill a quote during a halt.
 - A real order would have changed the book and other traders' behaviour; here it does not.
 - Nasdaq's sample files are used for non-commercial research; only summary results are published, never the data.

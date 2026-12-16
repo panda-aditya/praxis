@@ -90,6 +90,12 @@ class BrokerOrder:
         return self.status in OPEN_STATUSES
 
 
+# Statuses after which an order can never fill. The run's preflight treats every other
+# status the broker lists as open, including ones this code does not know.
+FINAL_STATUSES = frozenset(
+    {"filled", "canceled", "expired", "rejected", "replaced", "done_for_day"}
+)
+
 OPEN_STATUSES = frozenset(
     {"new", "accepted", "pending_new", "accepted_for_bidding", "partially_filled", "held"}
     | {"pending_cancel", "pending_replace", "calculated"}

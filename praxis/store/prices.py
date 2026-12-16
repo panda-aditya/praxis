@@ -21,7 +21,7 @@ import sqlite3
 from bisect import bisect_right
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 from praxis.timeutil import from_iso, require_utc, to_iso
@@ -135,7 +135,7 @@ class PriceStore:
         stamp = to_iso(ingested_at)
         rows = [
             (a.symbol, a.session.isoformat(), a.price, a.size, a.exchange, a.source,
-             to_iso(a.available_at), stamp)
+             to_iso(_ceil_second(a.available_at)), stamp)
             for a in auctions
         ]  # fmt: skip
         with self.conn:
@@ -424,6 +424,12 @@ class PriceStore:
                                                       bars[0].session), as_of)  # fmt: skip
         known = [b for b in held if b.available_at <= as_of]
         return max(known, key=lambda b: b.session).close if known else None
+
+
+def _ceil_second(ts: datetime) -> datetime:
+    """Stored times keep whole seconds, so a time inside a second rounds up, never back."""
+    whole = ts.replace(microsecond=0)
+    return whole if whole == ts else whole + timedelta(seconds=1)
 
 
 def bar_problem(b: Bar) -> str | None:

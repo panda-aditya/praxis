@@ -156,7 +156,8 @@ def render(r: dict[str, Any]) -> str:
         "## Every day, without the signal",
         "",
         "| Stock | Days | Quotes | Fill rate | Shares | Queue ahead at quote (median) | "
-        "Queue ahead, filled quotes | Spread capture | Adverse selection | Inventory | Total |",
+        "Queue ahead per fill (median of daily medians) | Spread capture | "
+        "Adverse selection | Inventory | Total |",
         "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for sym, days_ in r["stocks"].items():
@@ -198,7 +199,9 @@ def render(r: dict[str, Any]) -> str:
         "",
         "- The queue position is modelled from the recorded book (Fulcrum's queue rule): an "
         "order joins the back of its price and moves up as orders ahead of it cancel or trade.",
-        "- Hidden orders, auctions and halts are left out and fill nothing.",
+        "- Hidden orders and auctions are left out and fill nothing. Trading halts are not "
+        "modelled: the simulation ignores the feed's trading-state messages, so it could fill "
+        "a quote during a halt.",
         "- A real order would have changed the book and other traders' behaviour; here it "
         "does not.",
         "- Nasdaq's sample files are used for non-commercial research; only summary results "
