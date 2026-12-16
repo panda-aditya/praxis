@@ -18166,9 +18166,9 @@
   "borrow_costs": 2186.262191423611,
   "daily_sharpe": 0.014174637916074173,
   "days": 2261,
-  "deflated_sharpe": 0.3050631878766862,
+  "deflated_sharpe": 0.1962426885828955,
   "end": "2025-12-31",
-  "expected_max_daily_sharpe": 0.02488894604427603,
+  "expected_max_daily_sharpe": 0.03214312370108927,
   "kurt": 5.252505225490057,
   "max_drawdown": -0.08735250234878844,
   "sharpe": 0.22501540110191462,
@@ -18176,7 +18176,7 @@
   "start": "2017-01-03",
   "total_return": 0.07420460935460493,
   "trading_costs": 1913.7170458619998,
-  "trials": 10
+  "trials": 23
  },
  "strategy": "factor-portfolio",
  "trial_config": {

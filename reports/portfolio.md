@@ -12,9 +12,9 @@ Net of trading costs and borrow. Paper simulation, not real money.
 | annual turnover | 4.2x |
 | trading costs | $1,914 |
 | borrow costs | $2,186 |
-| configurations tried (trial registry) | 10 |
-| Sharpe the best of them would show by luck (daily) | 0.0249 |
-| deflated Sharpe | 0.305 |
+| configurations tried (trial registry) | 23 |
+| Sharpe the best of them would show by luck (daily) | 0.0321 |
+| deflated Sharpe | 0.196 |
 
 ## By period
 
