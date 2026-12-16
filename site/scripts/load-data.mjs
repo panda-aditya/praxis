@@ -122,21 +122,22 @@ const decay = { horizons: [], factors: [] };
   }
 }
 
-// Track 2, when its reports exist: the order-book models on the test days
-// (reports/deeplob.json, written by jobs/deeplob.py) and the market maker on every day
-// (reports/market_making.json, written by jobs/market_making.py). Totals are sums over
-// the days in those files; nothing else is computed.
-const optional = (rel) => {
+// Track 2: the order-book models on the test days (reports/deeplob.json, written by
+// jobs/deeplob.py) and the market maker on every day (reports/market_making.json, written
+// by jobs/market_making.py). Both are required: the site is not built without them.
+// Totals are sums over the days in those files; nothing else is computed.
+const required = (rel) => {
   try {
     return JSON.parse(readFileSync(path.join(repo, rel), "utf-8"));
-  } catch {
-    return null;
+  } catch (e) {
+    console.error(`load-data: ${rel} is missing or unreadable (${e.message})`);
+    process.exit(1);
   }
 };
-const deeplob = optional("reports/deeplob.json");
-const mm = optional("reports/market_making.json");
+const deeplob = required("reports/deeplob.json");
+const mm = required("reports/market_making.json");
 let orderBook = null;
-if (deeplob && mm) {
+{
   const models = ["majority", "logistic", "boosted_trees", "deeplob"];
   const prediction = Object.entries(deeplob.horizons).map(([k, h]) => {
     const stocks = Object.values(h.test);

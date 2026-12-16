@@ -400,7 +400,8 @@ function OrderBooks({ ob }: { ob: OrderBook }) {
         Up, flat or down over the next k book events, on the test days, averaged over the five stocks. Macro F1 weighs
         the three classes equally, so always guessing the commonest class scores low.
       </p>
-      <table className="tbl mt-4">
+      <div className="mt-4 overflow-x-auto">
+      <table className="tbl">
         <caption className="sr-only">Order-book prediction on the test days</caption>
         <thead>
           <tr>
@@ -421,6 +422,7 @@ function OrderBooks({ ob }: { ob: OrderBook }) {
           ))}
         </tbody>
       </table>
+      </div>
       <h3 className="mt-12 text-lg">A market maker inside Fulcrum</h3>
       <p className="prose-mute mt-2 max-w-[68ch] text-sm">
         {ob.params.lot} shares at the best bid and ask, moved back one tick per {ob.params.lot} shares held, at most{" "}
@@ -428,7 +430,8 @@ function OrderBooks({ ob }: { ob: OrderBook }) {
         never change the recorded book. Profit splits exactly into spread capture, adverse selection (the mid&apos;s
         move over {ob.params.horizon_ns / 1e9} seconds after each fill) and inventory, marked at each day&apos;s last mid.
       </p>
-      <table className="tbl mt-4">
+      <div className="mt-4 overflow-x-auto">
+      <table className="tbl">
         <caption className="sr-only">Market making, every day</caption>
         <thead>
           <tr>
@@ -443,11 +446,13 @@ function OrderBooks({ ob }: { ob: OrderBook }) {
           ))}
         </tbody>
       </table>
+      </div>
       <p className="prose-mute mt-8 max-w-[68ch] text-sm">
         On the test days, with and without the k = {ob.signalK} logistic signal, which withdraws the bid when it predicts
         the mid falls and the ask when it predicts a rise.
       </p>
-      <table className="tbl mt-4">
+      <div className="mt-4 overflow-x-auto">
+      <table className="tbl">
         <caption className="sr-only">Market making on the test days, with and without the signal</caption>
         <thead>
           <tr>
@@ -463,6 +468,7 @@ function OrderBooks({ ob }: { ob: OrderBook }) {
           ])}
         </tbody>
       </table>
+      </div>
       <p className="prose-mute mt-6 max-w-[68ch] text-sm">
         Limits: about twenty sample days cannot support claims about market regimes. No market impact and no latency are
         modelled, and hidden orders and auctions fill nothing. Nasdaq&apos;s sample files are used for non-commercial

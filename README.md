@@ -28,6 +28,11 @@ A deflated Sharpe ratio below 0.95 means the result can't be told apart from the
 
 **Factors**, month ends 2017 to 2025 ([`reports/factors.md`](reports/factors.md)): only gross profitability's rank IC is significant (+0.019, t = 2.15). Book-to-price was negative at every horizon over this period, and momentum showed nothing at one month.
 
+**Order books** (Track 2), on 22 Nasdaq TotalView-ITCH sample days for AAPL, AMZN, GOOG, INTC and MSFT, split by whole days (2019-20 train, 2021 validates, 2025-26 test):
+
+- Predicting whether the mid moves up, stays flat or moves down over the next k book events ([`reports/lob_baselines.md`](reports/lob_baselines.md), [`reports/deeplob.md`](reports/deeplob.md)), the DeepLOB-style network has the best macro F1 averaged over the five stocks at every horizon: 0.436 at k = 10 against 0.384 for boosted trees and 0.212 for always guessing the commonest class. It wins only 8 of the 15 stock-horizon pairs, though, and its lead is gone by k = 100 (0.345 against 0.343).
+- A market maker quoting 100 shares at the best bid and ask inside Fulcrum, with its place in each queue modelled order by order ([`reports/market_making.md`](reports/market_making.md)), loses money on every stock over the 22 days: it earns the spread, but the price moving against it within 10 seconds of a fill costs more. On the test days, withdrawing the quote on the side the k = 10 classifier expects to lose cut the loss on all five stocks (MSFT from -$24.3k to -$7.7k), but none turned a profit. No latency or market impact is modelled.
+
 ## How it works
 
 - **Point-in-time data.** S&P 500 membership since 2010 from dated additions and removals; daily prices stored raw, with splits, dividends and spin-offs applied as of each decision date; SEC XBRL fundamentals usable only from the first close after EDGAR accepted the filing; sectors from each filing's own SIC code. Every stored row carries the time it became available, and a guard raises if anything reads a later one.
@@ -44,7 +49,7 @@ A deflated Sharpe ratio below 0.95 means the result can't be told apart from the
 Also in the repository, for work after the first release:
 
 - **Filing text.** The MD&A and Risk Factors of every member's 10-K and 10-Q, scored sentence by sentence with FinBERT; tone, its change since the previous filing, and how much Risk Factors changed, each usable from the first close after acceptance.
-- **Order-book replay.** Fulcrum's order book, matching engine and LOBSTER replay, driven from Python, with a strategy's own orders holding a virtual place in the queue so they never change the historical book.
+- **Order books.** Nasdaq TotalView-ITCH files parsed and each stock's visible book rebuilt order by order; baseline classifiers and a DeepLOB-style network for the mid's next move; and Fulcrum's order book and matching engine driven from Python, with a market maker's own orders holding a modelled place in the queue so they never change the historical book.
 
 ## Running it
 
@@ -60,6 +65,15 @@ uv run python jobs/export_live.py              # reports/live.json, for the site
 cd site && npm ci && npm run build             # the report, in site/out
 ```
 
+Track 2, after the equity jobs (the ITCH days are large: about 5-10 GB each to download):
+
+```
+uv run python jobs/ingest_itch.py              # Nasdaq ITCH sample days, reduced to the five stocks
+uv run python jobs/lob_baselines.py            # reports/lob_baselines.md
+uv run python jobs/deeplob.py --device cuda    # reports/deeplob.md (needs the text group's PyTorch)
+uv run python jobs/market_making.py            # reports/market_making.md
+```
+
 The data store (`data/praxis.sqlite`) is built locally and never committed. Keys go in a local `.env` (`APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`, and `SEC_USER_AGENT` with a name and contact address for EDGAR) and, for the scheduled jobs, in GitHub Actions secrets.
 
 ## Data sources
@@ -69,6 +83,7 @@ The data store (`data/praxis.sqlite`) is built locally and never committed. Keys
 - **Sectors**: the Fama-French 12-industry SIC definitions from [Kenneth French's data library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html).
 - **Prices, corporate actions and opening auctions**: [Alpaca](https://alpaca.markets/) market data, from January 2016. With a year of history needed for the factors, backtests start in 2017.
 - **Sentence tone**: [FinBERT](https://huggingface.co/ProsusAI/finbert) by Prosus (Araci, 2019), CC BY-NC-SA 4.0, downloaded at run time and not redistributed. Install it with `uv sync --group text`.
+- **Order books**: Nasdaq's public [TotalView-ITCH sample files](https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/), used for non-commercial research. Only summary results are published; the data is never committed or redistributed.
 - **Trading calendar**: NYSE sessions, holidays and early closes from [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars).
 
 ## Limits
