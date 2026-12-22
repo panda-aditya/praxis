@@ -8,7 +8,7 @@
 # journal is not an extension of main's, so the append-only check refuses it.
 set -euo pipefail
 
-journal=journal/live.jsonl
+journal=journal/flow.jsonl
 git config user.name "panda-aditya"
 git config user.email "221107062+panda-aditya@users.noreply.github.com"
 on_main() {
@@ -17,7 +17,7 @@ on_main() {
 }
 for attempt in 1 2 3; do
   git fetch --quiet origin main
-  uv run python jobs/check_registry.py --against origin/main
+  uv run python jobs/check_records.py --against origin/main
   git add "$journal"
   if ! git diff --cached --quiet; then
     git commit --quiet -m "Journal: $(date -u +%FT%H:%MZ)"

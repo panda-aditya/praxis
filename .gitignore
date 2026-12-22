@@ -46,6 +46,3 @@ Thumbs.db
 # Lock files the live job and the registry hold while writing.
 journal/*.lock
 registry/*.lock
-
-# Written from the journal and the paper account before each site build (jobs/export_live.py).
-reports/live.json

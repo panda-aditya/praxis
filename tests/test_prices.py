@@ -218,8 +218,9 @@ def test_last_bar_on_or_before(store: PriceStore) -> None:
 # --- earlier versions of auctions and actions ----------------------------------------
 
 
-def test_a_snapshot_keeps_auction_prices_and_actions_as_first_stored(store: PriceStore) -> None:
-    from praxis.backtest.data import MemoryPrices
+def test_changed_auctions_and_actions_are_recorded_and_unchanged_ones_are_not(
+    store: PriceStore,
+) -> None:
     from praxis.store.prices import OpeningAuction
 
     def auction(price: float) -> OpeningAuction:
@@ -231,41 +232,35 @@ def test_a_snapshot_keeps_auction_prices_and_actions_as_first_stored(store: Pric
     store.write_auctions([auction(103.5)], later)  # unchanged: nothing recorded
     assert store.auction_revisions("XYZ", SESSIONS[0], SESSIONS[-1]) == []
     store.write_auctions([auction(104.5)], later)  # a correction
+    printed = calendar.session_open(SESSIONS[2])
+    assert store.auction_revisions("XYZ", SESSIONS[0], SESSIONS[-1]) == [
+        (SESSIONS[2], 103.5, printed, later)
+    ]
+    assert store.opening_prices("XYZ", SESSIONS[2], SESSIONS[2]) == {SESSIONS[2]: 104.5}
     # The dividend is corrected (new amount, new id) and the split removed.
     store.reconcile_actions(["XYZ"], SESSIONS[0], SESSIONS[-1],
                             [dividend("XYZ", DIV_EX, 0.60, "d2")], later)  # fmt: skip
     # A later write that only adds records nothing.
     store.write_actions([dividend("XYZ", date(2021, 6, 1), 0.55, "d3")], later)
     assert len(store.action_changes(["XYZ"])) == 1
-
-    market = MemoryPrices.from_store(store, ["XYZ"], SESSIONS[0], SESSIONS[-1])
-    fit = calendar.session_close(SESSIONS[-1])  # a fit made long before the corrections
-    then = market.as_of(fit)
-    assert then.open_price("XYZ", SESSIONS[2]) == 103.5
-    assert sorted((a.id, a.cash) for a in then.actions("XYZ", fit)) == [
-        ("d1", 0.54), ("s1", None)
-    ]  # fmt: skip
-    now = market.as_of(later + timedelta(days=1))
-    assert now.open_price("XYZ", SESSIONS[2]) == 104.5
-    assert sorted(a.id for a in now.actions("XYZ", later)) == ["d2", "d3"]
+    # A read as of a time before the corrections still sees what was stored then.
+    fit = calendar.session_close(SESSIONS[-1])
+    assert sorted((a.id, a.cash) for a in store.actions("XYZ", fit)) == [("d1", 0.54), ("s1", None)]
+    after = later + timedelta(days=1)
+    assert [a.id for a in store.actions("XYZ", after) if a.ex_date <= SESSIONS[-1]] == ["d2"]
 
 
 def test_a_removal_is_undone_for_earlier_reads(store: PriceStore) -> None:
-    from praxis.backtest.data import MemoryPrices
-
     later = NOW + timedelta(days=10)
     assert store.remove_actions(["d1"], later) == 1
-    market = MemoryPrices.from_store(store, ["XYZ"], SESSIONS[0], SESSIONS[-1])
     fit = calendar.session_close(SESSIONS[-1])
-    assert sorted(a.id for a in market.as_of(fit).actions("XYZ", fit)) == ["d1", "s1"]
-    assert sorted(a.id for a in market.actions("XYZ", later)) == ["s1"]
+    assert sorted(a.id for a in store.actions("XYZ", fit)) == ["d1", "s1"]
+    assert sorted(a.id for a in store.actions("XYZ", later)) == ["s1"]
 
 
 def test_an_action_moved_across_the_window_and_an_availability_change_are_undone(
     store: PriceStore,
 ) -> None:
-    from praxis.backtest.data import MemoryPrices
-
     later = NOW + timedelta(days=5)
     # The vendor moves d1's ex-date out of March into April; an April-only download
     # brings it under the same id.
@@ -281,68 +276,17 @@ def test_an_action_moved_across_the_window_and_an_availability_change_are_undone
     then = {a.id: a for a in store.actions("XYZ", fit)}
     assert then["d1"].ex_date == DIV_EX
     assert then["s1"].available_at == calendar.session_open(SPLIT_EX)
-    # The ordinary point-in-time reader of a snapshot used for decisions agrees.
-    market = MemoryPrices.from_store(store, ["XYZ"], SESSIONS[0], SESSIONS[-1])
-    assert {a.id: a.ex_date for a in market.actions("XYZ", fit)} == {
-        "s1": SPLIT_EX, "d1": DIV_EX
-    }  # fmt: skip
     # Same rows written again record nothing.
     store.write_actions([moved], later + timedelta(days=1))
     assert len(store.action_changes(["XYZ"])) == 2
 
 
-def test_a_snapshot_before_the_open_has_no_auction_price_for_that_day(
-    store: PriceStore,
-) -> None:
-    from praxis.backtest.data import MemoryPrices
-    from praxis.store.prices import OpeningAuction
-
-    d = SESSIONS[2]
-    store.write_auctions([OpeningAuction("XYZ", d, 103.9, 500.0, "Q", "test",
-                                         calendar.session_open(d))], NOW)  # fmt: skip
-    market = MemoryPrices.from_store(store, ["XYZ"], SESSIONS[0], SESSIONS[-1])
-    before = market.as_of(calendar.session_open(d) - timedelta(minutes=1))
-    after = market.as_of(calendar.session_open(d))
-    assert not before.has_auction("XYZ", d)
-    assert after.has_auction("XYZ", d)
-
-
 def test_an_action_moved_to_another_ticker_is_undone_for_both(store: PriceStore) -> None:
-    from praxis.backtest.data import MemoryPrices
-
     fit = calendar.session_close(SESSIONS[-1])
-    later = NOW + timedelta(days=5)
     # The vendor later files d1 under ABC instead of XYZ, with the same id.
-    store.write_actions([dividend("ABC", DIV_EX, 0.54, "d1")], later)
-    for read in (store.actions, MemoryPrices.from_store(
-            store, ["XYZ", "ABC"], SESSIONS[0], SESSIONS[-1]).actions):  # fmt: skip
-        assert [a.id for a in read("ABC", fit)] == []
-        assert "d1" in [a.id for a in read("XYZ", fit)]
-
-
-def test_a_snapshot_keeps_an_auction_price_hidden_until_it_printed(store: PriceStore) -> None:
-    from praxis.backtest.data import MemoryPrices
-    from praxis.store.prices import OpeningAuction
-
-    d = SESSIONS[2]
-    printed = calendar.session_open(d) + timedelta(minutes=3)
-    store.write_auctions([OpeningAuction("XYZ", d, 103.9, 500.0, "Q", "test", printed)], NOW)
-    market = MemoryPrices.from_store(store, ["XYZ"], SESSIONS[0], SESSIONS[-1])
-    assert not market.as_of(printed - timedelta(seconds=1)).has_auction("XYZ", d)
-    assert market.as_of(printed).has_auction("XYZ", d)
-
-
-def test_an_auction_inside_a_second_is_hidden_until_that_second_ends(store: PriceStore) -> None:
-    from praxis.backtest.data import MemoryPrices
-    from praxis.store.prices import OpeningAuction
-
-    d = SESSIONS[2]
-    whole = calendar.session_open(d)
-    printed = whole + timedelta(milliseconds=900)
-    store.write_auctions([OpeningAuction("XYZ", d, 103.9, 500.0, "Q", "test", printed)], NOW)
-    market = MemoryPrices.from_store(store, ["XYZ"], SESSIONS[0], SESSIONS[-1])
-    assert not market.as_of(whole + timedelta(milliseconds=100)).has_auction("XYZ", d)
-    assert market.as_of(whole + timedelta(seconds=1)).has_auction("XYZ", d)
+    store.write_actions([dividend("ABC", DIV_EX, 0.54, "d1")], NOW + timedelta(days=5))
+    assert store.actions("ABC", fit) == []
+    assert "d1" in [a.id for a in store.actions("XYZ", fit)]
 
 
 def test_a_ticker_move_split_across_downloads_is_undone() -> None:

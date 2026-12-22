@@ -1,3 +1,6 @@
 # Files that run on Linux keep LF endings in every checkout.
 *.sh text eol=lf
 *.service text eol=lf
+# Append-only records are compared byte for byte.
+/registry/*.jsonl text eol=lf
+/journal/*.jsonl text eol=lf

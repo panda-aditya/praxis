@@ -3,8 +3,7 @@
 // This file binds the pre-trade risk engine: the engine, its limits, the order and
 // snapshot it checks, the reject reasons and the market-order protection price. Prices are
 // Fulcrum ticks and quantities whole units; praxis/risk.py is the only caller and owns the
-// conversion from dollars and shares. The order book, matching engine, venue and LOBSTER
-// replay are bound in lob_py.cpp, for research only: no live order goes through them.
+// conversion from dollars and shares.
 
 #include "fulcrum/risk_engine.hpp"
 #include "fulcrum/types.hpp"
@@ -20,8 +19,6 @@ namespace py = pybind11;
 using fulcrum::RejectReason;
 using fulcrum::RiskEngine;
 using fulcrum::RiskLimits;
-
-void bind_lob(py::module_& m); // lob_py.cpp
 
 namespace {
 
@@ -139,6 +136,4 @@ PYBIND11_MODULE(_fulcrum, m) {
         .def("disengage_global_kill_switch", &RiskEngine::disengage_global_kill_switch)
         .def("kill_switch_engaged", &RiskEngine::kill_switch_engaged, py::arg("account"))
         .def("global_kill_switch_engaged", &RiskEngine::global_kill_switch_engaged);
-
-    bind_lob(m);
 }

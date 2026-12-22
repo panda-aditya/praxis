@@ -1,14 +1,13 @@
 [project]
 name = "praxis"
 version = "0.0.1"
-description = "Systematic trading research platform: point-in-time equity signals, honest evaluation, live paper trading and order-book market making."
+description = "Tests whether leveraged-ETF rebalancing flow predicts end-of-day returns: point-in-time data, measured costs and paper trading only."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Aditya Panda" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "cvxpy>=1.6",
     "exchange-calendars>=4.8",
     "numpy>=2.0",
 ]
@@ -18,12 +17,6 @@ dev = [
     "mypy>=1.13",
     "pytest>=8.3",
     "ruff>=0.8",
-    "scikit-learn>=1.10.0",
-]
-# Filing tone scoring (praxis.text.finbert): uv sync --group text
-text = [
-    "torch>=2.5",
-    "transformers>=4.46",
 ]
 
 [build-system]
@@ -40,16 +33,6 @@ build-dir = "build/{wheel_tag}"
 [tool.uv]
 # Rebuild the extension when the bindings or the build settings change.
 cache-keys = [{ file = "pyproject.toml" }, { file = "bindings/**" }]
-
-# Tone scoring runs on an NVIDIA GPU on Windows: PyPI's Windows torch is CPU-only, so torch
-# comes from PyTorch's CUDA 13.4 index there. Elsewhere (CI, the trade job) it stays PyPI's.
-[[tool.uv.index]]
-name = "pytorch-cu134"
-url = "https://download.pytorch.org/whl/cu134"
-explicit = true
-
-[tool.uv.sources]
-torch = [{ index = "pytorch-cu134", marker = "sys_platform == 'win32'" }]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

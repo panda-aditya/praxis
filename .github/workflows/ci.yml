@@ -52,14 +52,6 @@ jobs:
       - name: Tests
         run: uv run pytest -q
 
-      - name: Trial registry and live journal are append-only
+      - name: v1 archive matches its tag, registry and journal are append-only
         shell: bash
-        run: uv run python jobs/check_registry.py --against "${{ github.event.pull_request.base.sha || github.event.before }}"
-
-      - name: Shadow-book journal is append-only
-        shell: bash
-        run: uv run python jobs/check_shadow.py --against "${{ github.event.pull_request.base.sha || github.event.before }}"
-
-      - name: Backtest deflated Sharpe counts every configuration tried
-        shell: bash
-        run: uv run python jobs/refresh_deflated.py --check
+        run: uv run python jobs/check_records.py --against "${{ github.event.pull_request.base.sha || github.event.before }}"

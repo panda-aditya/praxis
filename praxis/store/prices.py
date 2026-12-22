@@ -321,7 +321,7 @@ class PriceStore:
         return n
 
     def remove_actions(self, ids: Iterable[str], removed_at: datetime) -> int:
-        """Delete vendor records found to be wrong (see ``praxis.ingest.corrections``),
+        """Delete vendor records found to be wrong,
         recording the removal in ``action_changes``."""
         keys = sorted(set(ids))
         with self.conn:

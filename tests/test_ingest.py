@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import http.client
 import io
-import sys
 import time
 import urllib.error
 import urllib.request
@@ -15,19 +14,14 @@ from typing import Any, ClassVar
 import pytest
 
 from praxis import calendar, config
-from praxis.backtest.data import FAR_FUTURE
-from praxis.ingest import alpaca_bars, corrections
+from praxis.ingest import alpaca_bars
 from praxis.ingest.alpaca_bars import AlpacaData, http_fetch, parse_dividend, parse_split
-from praxis.store.coverage import price_coverage
-from praxis.store.prices import PriceStore, apply_actions_to_holding
+from praxis.store.prices import PriceStore
 from praxis.store.schema import connect
 from praxis.timeutil import to_iso
-from praxis.universe import Constituent, Event, Universe
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "jobs"))
-import ingest_prices
 
 AS_OF = datetime(2026, 1, 1, tzinfo=UTC)
+FAR_FUTURE = datetime(2100, 1, 1, tzinfo=UTC)
 
 
 def raw_bar(day: date, close: float) -> dict[str, Any]:
@@ -160,61 +154,6 @@ def test_actions_keep_each_payment_once_and_value_spin_offs_at_the_ex_date_open(
     assert source.skipped == ["spin-off BBB 2023-01-04 -> NEWCO: no NEWCO bar on 2023-01-04"]
 
 
-def test_the_shipped_corrections_load_and_each_has_a_reason() -> None:
-    fixes = corrections.load()
-    assert fixes
-    assert all(c.reason for c in fixes)
-    # A spin-off recorded as a reverse split: dropped, and replaced by the distribution.
-    (utx,) = [c for c in fixes if c.symbol == "UTX" and c.drop_id]
-    assert (utx.new_symbol, utx.ratio) == ("CARR", 1.0)
-
-
-def test_corrections_drop_vendor_records_and_value_spin_offs_at_the_open() -> None:
-    ex = date(2020, 4, 3)
-    fixes = corrections.load(
-        "symbol,ex_date,drop_id,new_symbol,ratio,reason\n"
-        "UTX,2020-04-03,alpaca:v-split,CARR,1,a spin-off listed as a split\n"
-        "UTX,2020-04-03,,OTIS,0.5,the other half\n"
-        "XYZ,2020-04-03,,NEW,1,not in this batch\n"
-    )
-    fetch = FakeFetch(
-        {
-            ("/v2/stocks/bars", "CARR"): [{"bars": {"CARR": [{**raw_bar(ex, 16.9), "o": 13.75}]}}],
-            ("/v2/stocks/bars", "OTIS"): [{"bars": {"OTIS": [{**raw_bar(ex, 47.3), "o": 43.75}]}}],
-        }
-    )  # fmt: skip
-    vendor = [parse_split({"id": "v-split", "symbol": "UTX", "old_rate": 1, "new_rate": 0.5,
-                           "ex_date": "2020-04-03"}),
-              parse_dividend({"id": "v-div", "symbol": "UTX", "rate": 0.7,
-                              "ex_date": "2020-04-03"})]  # fmt: skip
-    got = corrections.apply(vendor, fixes, AlpacaData(fetch), ["UTX"], ex, ex)
-    assert sorted((a.id, a.kind, a.cash) for a in got) == [
-        ("alpaca:v-div", "cash_dividend", 0.7),
-        ("correction:UTX:2020-04-03:CARR", "cash_dividend", 13.75),
-        ("correction:UTX:2020-04-03:OTIS", "cash_dividend", 0.5 * 43.75),
-    ]
-    with pytest.raises(ValueError, match="incomplete"):
-        corrections.load("symbol,ex_date,drop_id,new_symbol,ratio,reason\nA,2020-01-02,x,B,,\n")
-
-
-def test_a_distribution_first_priced_after_its_ex_date_is_known_only_from_then() -> None:
-    ex, priced = date(2025, 1, 21), date(2025, 2, 5)
-    fixes = corrections.load(
-        "symbol,ex_date,drop_id,new_symbol,ratio,reason,priced_on\n"
-        "LEN,2025-01-21,,MRP.WI,0.5,first traded when-issued later,2025-02-05\n"
-    )
-    first = {**raw_bar(priced, 21.9), "o": 21.5}
-    fetch = FakeFetch({("/v2/stocks/bars", "MRP.WI"): [{"bars": {"MRP.WI": [first]}}]})
-    (got,) = corrections.apply([], fixes, AlpacaData(fetch), ["LEN"], ex, ex)
-    assert (got.symbol, got.ex_date, got.cash) == ("LEN", ex, 0.5 * 21.5)
-    assert got.available_at == calendar.session_open(priced)
-    with pytest.raises(ValueError, match="priced_on"):
-        corrections.load(
-            "symbol,ex_date,drop_id,new_symbol,ratio,reason,priced_on\n"
-            "LEN,2025-01-21,,MRP,0.5,r,2025-01-21\n"
-        )
-
-
 def _http_error(code: int) -> urllib.error.HTTPError:
     headers = Message()
     headers["Retry-After"] = "0"
@@ -248,72 +187,6 @@ def test_http_fetch_reports_client_errors(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
     with pytest.raises(alpaca_bars.AlpacaError, match="HTTP 403"):
         http_fetch(config.AlpacaKeys("kid", "sec"), pause=0.0)("/v2/x", {})
-
-
-# --- ingest with a renamed ticker -----------------------------------------------------
-
-
-def toy_universe() -> Universe:
-    anchor = [Constituent("META", "Meta", "0001326801"), Constituent("KEEP", "Keep", "0")]
-    events = [
-        Event(date(2024, 1, 2), "add", "KEEP", "", "", "t", ""),
-        Event(date(2024, 1, 2), "add", "FB", "", "", "t", ""),
-        Event(date(2024, 1, 10), "rename", "FB", "META", "", "t", ""),
-    ]
-    return Universe(anchor, date(2024, 1, 31), events)
-
-
-def test_ingest_falls_back_to_the_later_ticker_before_the_rename() -> None:
-    days = calendar.sessions(date(2024, 1, 2), date(2024, 1, 12))
-    fetch = FakeFetch(
-        {
-            ("/v2/stocks/bars", "FB,KEEP,META"): [
-                {"bars": {"KEEP": [raw_bar(d, 1.0) for d in days],
-                          "META": [raw_bar(d, 2.0) for d in days if d >= date(2024, 1, 10)]}}
-            ],
-            ("/v2/stocks/bars", "META"): [{"bars": {"META": [raw_bar(d, 3.0) for d in days]}}],
-        }
-    )  # fmt: skip
-    store = PriceStore(connect(":memory:"))
-    stats = ingest_prices.ingest(
-        AlpacaData(fetch), store, toy_universe(), ["FB", "KEEP", "META"], days[0], days[-1]
-    )
-    fb = store.bars("FB", days[0], days[-1], AS_OF)
-    assert [b.session for b in fb] == [d for d in days if d < date(2024, 1, 10)]
-    assert all(b.close == 3.0 and b.source == "alpaca:sip:META" for b in fb)
-    assert stats["fallback"] == 1
-    # The fallback request stops the day before the rename.
-    fallback = [p for path, p in fetch.calls if p["symbols"] == "META" and "timeframe" in p]
-    assert fallback[0]["end"] == "2024-01-10T04:59:59Z"  # end of 9 January in New York
-    # ...and reads META as the security that held it on the rename date, back through FB;
-    # the first request reads FB as it traded on each date.
-    assert fallback[0]["asof"] == "2024-01-10"
-    first = [p for path, p in fetch.calls if p["symbols"] == "FB,KEEP,META" and "timeframe" in p]
-    assert first[0]["asof"] == "-"
-
-
-# --- coverage -------------------------------------------------------------------------
-
-
-def test_coverage_counts_member_sessions_and_finds_stopped_names() -> None:
-    u = toy_universe()
-    store = PriceStore(connect(":memory:"))
-    days = calendar.sessions(date(2024, 1, 2), date(2024, 1, 31))
-    good = [alpaca_bars.parse_bar("META", raw_bar(d, 1.0), "t") for d in days]
-    keep = [alpaca_bars.parse_bar("KEEP", raw_bar(d, 1.0), "t") for d in days[:5]]
-    store.write_bars([b for b in good + keep if b is not None], AS_OF)
-
-    cov = price_coverage(u, store, days[0], days[-1])
-    # Members: KEEP all month, FB before 1/10, META from 1/10. FB has no bars at all.
-    fb_sessions = sum(1 for d in days if d < date(2024, 1, 10))
-    keep_missing = len(days) - 5
-    assert cov.member_sessions == 2 * len(days)
-    assert cov.missing == fb_sessions + keep_missing
-    assert cov.no_data == ["FB"]
-    assert [(s.ticker, s.missing_after_last_bar) for s in cov.stopped_early] == [
-        ("KEEP", keep_missing)
-    ]
-    assert "member-sessions missing" in cov.render()
 
 
 # --- keys -----------------------------------------------------------------------------
@@ -361,11 +234,11 @@ def test_the_bar_request_never_asks_for_the_last_minutes() -> None:
         TimeoutError("slow"),
     ],
 )
-def test_both_fetchers_retry_a_dropped_connection(
+def test_the_fetcher_retries_a_dropped_connection(
     monkeypatch: pytest.MonkeyPatch, drop: Exception
 ) -> None:
     from praxis.config import AlpacaKeys
-    from praxis.ingest import alpaca_bars, sec_facts
+    from praxis.ingest import alpaca_bars
 
     class Response(io.BytesIO):
         headers: ClassVar[dict[str, str]] = {}
@@ -384,8 +257,7 @@ def test_both_fetchers_retry_a_dropped_connection(
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
     monkeypatch.setattr(time, "sleep", lambda s: None)
     assert alpaca_bars.http_fetch(AlpacaKeys("k", "s"))("/x", {}) == {"ok": 1}
-    assert sec_facts.http_fetch("ua", min_interval=0)("https://x") == b'{"ok": 1}'
-    assert len(calls) == 4
+    assert len(calls) == 2
 
 
 def test_the_opening_auction_is_the_largest_opening_print() -> None:
@@ -439,26 +311,6 @@ def test_a_revised_bar_keeps_the_version_it_replaces(tmp_path: Path) -> None:
     assert [c for _, c, _ in store.revisions("AAA")] == [10.0, 10.5, 11.0]
 
 
-def test_a_correction_can_restore_a_split_the_vendor_merged_into_one_number() -> None:
-    ex = date(2019, 6, 3)
-    fixes = corrections.load(
-        "symbol,ex_date,drop_id,new_symbol,ratio,reason\n"
-        "DD,2019-06-03,alpaca:v,,0.33333333,a 1-for-3 reverse split listed as 0.4725\n"
-        "DD,2019-06-03,,CTVA,1,one Corteva share per new share\n"
-    )
-    first = {**raw_bar(ex, 24.8), "o": 26.54}
-    fetch = FakeFetch({("/v2/stocks/bars", "CTVA"): [{"bars": {"CTVA": [first]}}]})
-    vendor = [parse_split({"id": "v", "symbol": "DD", "old_rate": 10000, "new_rate": 4725,
-                           "ex_date": "2019-06-03"})]  # fmt: skip
-    got = corrections.apply(vendor, fixes, AlpacaData(fetch), ["DD"], ex, ex)
-    assert sorted((a.id, a.kind, a.ratio, a.cash) for a in got) == [
-        ("correction:DD:2019-06-03:CTVA", "cash_dividend", None, 26.54),
-        ("correction:DD:2019-06-03:split", "split", pytest.approx(1 / 3), None),
-    ]
-    # The holding: three old shares become one, then 26.54 per new share.
-    assert apply_actions_to_holding(3.0, 0.0, got) == pytest.approx((1.0, 26.54))
-
-
 def test_reconciling_a_symbols_actions_drops_records_the_source_no_longer_lists() -> None:
     store = PriceStore(connect(":memory:"))
     ex, now = date(2024, 6, 14), datetime(2024, 7, 1, tzinfo=UTC)
@@ -503,27 +355,3 @@ def test_a_bar_is_read_as_stored_at_the_decision(tmp_path: Path) -> None:
     (after,) = store.bars("AAA", d, d, datetime(2024, 3, 11, 21, tzinfo=UTC))
     assert after.close == 10.5
     assert store.first_sessions() == {"AAA": d}
-
-
-def test_sec_fetch_retries_a_body_cut_off_mid_transfer(monkeypatch: pytest.MonkeyPatch) -> None:
-    import gzip
-
-    from praxis.ingest import sec_facts
-
-    whole = gzip.compress(b'{"filings": []}')
-    calls = {"n": 0}
-
-    class Resp(io.BytesIO):
-        headers: ClassVar[dict[str, str]] = {"Content-Encoding": "gzip"}
-
-        def __enter__(self) -> Resp:
-            return self
-
-    def urlopen(req: urllib.request.Request, timeout: float) -> Resp:
-        calls["n"] += 1
-        return Resp(whole[:-8] if calls["n"] == 1 else whole)
-
-    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
-    fetch = sec_facts.http_fetch("praxis test", min_interval=0.0, pause=0.0)
-    assert fetch("https://data.sec.gov/x.json") == b'{"filings": []}'
-    assert calls["n"] == 2

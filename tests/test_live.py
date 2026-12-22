@@ -915,15 +915,6 @@ def test_a_stale_lock_file_does_not_block_a_run(journal: Journal) -> None:
     assert go(FakeBroker(), journal, FakeSource(WEIGHTS, CLOSES)).sent == 4
 
 
-def test_a_real_run_without_a_shared_journal_is_refused(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    from praxis.live.run_day import main
-
-    assert main(["--journal", str(tmp_path / "live.jsonl")]) == 1
-    assert "--persist-cmd" in capsys.readouterr().err
-
-
 def test_the_worst_case_values_orders_at_their_limits() -> None:
     planned = [Planned("AAA", "buy", 100, Decimal("100.00"), 0, 100)]
     request = OrderRequest("AAA", "buy", 100, Decimal("100.00"))

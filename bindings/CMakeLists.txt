@@ -27,7 +27,7 @@ FetchContent_MakeAvailable(fulcrum)
 find_package(Python 3.12 REQUIRED COMPONENTS Interpreter Development.Module)
 find_package(pybind11 CONFIG REQUIRED)
 
-pybind11_add_module(_fulcrum fulcrum_py.cpp lob_py.cpp)
+pybind11_add_module(_fulcrum fulcrum_py.cpp)
 target_link_libraries(_fulcrum PRIVATE fulcrum_core)
 target_compile_definitions(_fulcrum PRIVATE FULCRUM_COMMIT="97be6377b5b3fa93e04742b1a3fa501d9ab95d3b")
 

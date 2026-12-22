@@ -31,16 +31,12 @@ within a minute of its close.
 
 from __future__ import annotations
 
-import argparse
 import re
-import subprocess
-import sys
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from pathlib import Path
 from typing import Protocol
 
 from praxis import calendar, chain
@@ -568,96 +564,3 @@ def accept(journal: Journal, trade_session: date, note: str) -> None:
         raise RunError(f"{trade_session} reconciled with nothing unexplained")
     journal.append("discrepancies_accepted", trade_session=day, summary_seq=last.seq,
                    unexplained=len(last["unexplained"]), note=note.strip())  # fmt: skip
-
-
-def _shell(command: str) -> Callable[[], None]:
-    def persist() -> None:
-        done = subprocess.run(command, shell=True, check=False)
-        if done.returncode != 0:
-            raise RunError(f"saving the journal failed ({command!r} exited {done.returncode})")
-
-    return persist
-
-
-def main(argv: list[str] | None = None) -> int:
-    from praxis.config import alpaca_keys, load_dotenv
-    from praxis.live.broker import AlpacaPaperBroker
-    from praxis.live.sources import StoreTargets, split_check
-
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--journal", type=Path, default=Path("journal/live.jsonl"))
-    ap.add_argument("--db", type=Path, default=Path("data/praxis.sqlite"))
-    ap.add_argument("--acknowledge", default=None, help="run id of a failed run to clear")
-    ap.add_argument("--kill-switch", action="store_true", help="reject every order")
-    ap.add_argument("--schedule", choices=["daily", "weekly", "monthly"], default="monthly")
-    ap.add_argument(
-        "--persist-cmd",
-        default=None,
-        help="shell command that saves the journal somewhere durable; it runs after the "
-        "intents are journalled and before the first order is sent, and must succeed",
-    )
-    ap.add_argument(
-        "--accept",
-        type=date.fromisoformat,
-        metavar="TRADE_SESSION",
-        help="accept that session's unexplained differences (with --note)",
-    )
-    ap.add_argument("--note", default="")
-    ap.add_argument(
-        "--check-finished",
-        action="store_true",
-        help="print 'true' if tonight's session needs no live run (read-only), else 'false'",
-    )
-    args = ap.parse_args(argv)
-
-    if args.check_finished:
-        _, trade = sessions_for(utc_now())
-        print("true" if nothing_to_do(Journal(args.journal), trade, args.acknowledge) else "false")
-        return 0
-
-    if not args.dry_run and not args.accept and not args.persist_cmd:
-        print(
-            "run failed: a real run must save its journal before sending (--persist-cmd); "
-            "run it from the Trade workflow",
-            file=sys.stderr,
-        )
-        return 1
-
-    if args.accept:
-        try:
-            accept(Journal(args.journal), args.accept, args.note)
-        except RunError as e:
-            print(f"not accepted: {e}", file=sys.stderr)
-            return 1
-        print(f"accepted the differences for {args.accept}")
-        return 0
-
-    load_dotenv()
-    keys = alpaca_keys()
-    broker = AlpacaPaperBroker(keys)
-    try:
-        out = run(
-            broker=broker,
-            journal=Journal(args.journal),
-            source=StoreTargets(args.db, schedule=args.schedule),
-            no_trade=split_check(keys),
-            dry_run=args.dry_run,
-            kill_switch=args.kill_switch,
-            acknowledge=args.acknowledge,
-            persist=_shell(args.persist_cmd) if args.persist_cmd else lambda: None,
-        )
-    except RunError as e:
-        print(f"run failed: {e}", file=sys.stderr)
-        return 1
-    approved = sum(c.approved for c in out.checked)
-    print(
-        f"{'dry run' if args.dry_run else 'run'} {out.run_id}: decision {out.decision_session}, "
-        f"trade {out.trade_session}; {len(out.planned)} orders planned, {approved} approved, "
-        f"{out.sent} sent"
-    )
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
