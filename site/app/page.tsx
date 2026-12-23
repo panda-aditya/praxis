@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { data, WINDOW } from "@/lib/data";
 import { FlowCalculator, ResultPlot } from "@/components/Explore";
 import { FlowField, PowerField, YearField } from "@/components/Fields";
-import { BLOB, Footer, SectionHead, SiteHeader, Stat, VersionSwitch } from "@/components/Site";
+import { BLOB, Footer, PageLink, SectionHead, SiteHeader, Stat, VersionSwitch } from "@/components/Site";
 import { bp, day, money, num } from "@/lib/format";
 
 const h1 = data.hypotheses[0].samples[0];
@@ -179,7 +178,7 @@ export default function Page() {
                 <b>Before this.</b> Until 22 December 2026 Praxis was a market-neutral portfolio of S&amp;P 500 stocks.
                 Its backtest ended with a Sharpe ratio of {data.v1.sharpe.toFixed(2)} after costs, and a deflated Sharpe
                 ratio of {data.v1.deflated.toFixed(3)}, far below the 0.95 that would set it apart from luck. See{" "}
-                <Link className="underline" prefetch={false} href="/v1/">its own page</Link>, or{" "}
+                <PageLink className="underline" to="/v1/">its own page</PageLink>, or{" "}
                 <Doc path="archive/v1/README.md">the archive</Doc>.
               </p>
             </div>

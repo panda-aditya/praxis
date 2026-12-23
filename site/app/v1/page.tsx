@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { data, type MarketMakingTotal, type OrderBook } from "@/lib/v1/data";
 import Chart from "@/components/v1/Chart";
 import { FactorField, LiveField, MonthField } from "@/components/v1/Fields";
 import { years } from "@/lib/v1/shapes";
-import { BLOB, Footer, SectionHead, SiteHeader, Stat, VersionSwitch } from "@/components/Site";
+import { BLOB, Footer, PageLink, SectionHead, SiteHeader, Stat, VersionSwitch } from "@/components/Site";
 import { day, factorName, num, pct, usd } from "@/lib/format";
 
 const live = data.live;
@@ -21,7 +20,7 @@ const significant = data.factors.filter((f) => Math.abs(f.t) >= 2).map((f) => f.
 export const metadata: Metadata = {
   title: "Praxis v1: factor portfolio · Aditya Panda",
   description:
-    "A market-neutral S&P 500 factor portfolio, backtested on point-in-time data and traded on a paper account in December 2026. Its result can't be told apart from luck.",
+    "A market-neutral S&P 500 factor portfolio, backtested on point-in-time data and traded on a paper account in December 2026. Sharpe 0.23 after costs in the 2017–2025 backtest.",
 };
 
 export default function Page() {
@@ -113,7 +112,7 @@ export default function Page() {
                 <span className="prose">
                   Live paper trading ends, and every position is closed. A round of improvements had passed none of the
                   rules set for it, so the project moved to{" "}
-                  <Link className="underline" prefetch={false} href="/">a different question</Link>.
+                  <PageLink className="underline" to="/">a different question</PageLink>.
                 </span>
               </li>
             </ol>
@@ -338,7 +337,7 @@ function Hero() {
         </span>
       </p>
       <h1 id="headline" className="display mt-5 max-w-[20ch] text-[clamp(40px,6vw,92px)]">
-        A stock portfolio built on eight factors. Its result can&apos;t be told from luck<b>.</b>
+        Eight factors, one market-neutral portfolio, traded live on paper<b>.</b>
       </h1>
       <p className="mt-6 max-w-[62ch] text-[clamp(16px,1.3vw,20px)] leading-normal">
         Version 1 built a market-neutral book of S&amp;P 500 stocks from point-in-time data, checked every order through

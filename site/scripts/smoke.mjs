@@ -29,6 +29,14 @@ async function fits(page, viewport) {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   if (viewport.width < 500 && wide > 1) fail(`${page.url()} is ${wide}px wider than a ${viewport.width}px screen`);
 }
+/** Clicks a link to the other version, and checks the page opens at its top and stays there. */
+async function opens(page, link, section) {
+  await link.click();
+  await page.locator(`section#${section}`).waitFor();
+  await page.waitForTimeout(2000);
+  const y = await page.evaluate(() => window.scrollY);
+  if (y !== 0) fail(`${page.url()} opens ${Math.round(y)}px down the page, not at its top`);
+}
 const signed = (x) => `${x < 0 ? "−" : "+"}${Math.abs(x).toFixed(2)}`;
 try {
   for (const viewport of [
@@ -91,9 +99,7 @@ try {
     await fits(page, viewport);
 
     // version 1, reached through the switch, and back
-    await page.locator('[data-testid="versions"] a').nth(1).click();
-    await page.waitForURL("**/v1/");
-    await page.locator("section#live").waitFor();
+    await opens(page, page.locator('[data-testid="versions"] a').nth(1), "live");
     for (const id of v1Sections) if (!(await page.locator(`section#${id}`).count())) fail(`v1: section #${id} missing`);
     const old = await page.locator("main").innerText();
     for (const w of [
@@ -110,8 +116,9 @@ try {
     await fits(page, viewport);
     if ((await page.locator('[data-testid="versions"] a[aria-current="page"]').innerText()).indexOf("v1") < 0)
       fail("the switch does not show v1 as the page open");
-    await page.locator('[data-testid="versions"] a').first().click();
-    await page.locator("section#flow").waitFor();
+    await opens(page, page.locator('[data-testid="versions"] a').first(), "flow");
+    await opens(page, page.locator("#tried").getByRole("link", { name: "its own page" }), "live");
+    await opens(page, page.locator("#changes").getByRole("link", { name: "a different question" }), "flow");
 
     if (errors.length) fail(`errors on the page:\n${errors.join("\n")}`);
     await page.close();

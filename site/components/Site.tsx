@@ -6,8 +6,6 @@
  * between the two versions; numbered section headings; the footer.
  */
 
-import Link from "next/link";
-
 export const SITE_URL = "https://adityapanda.dev";
 export const REPO_URL = "https://github.com/panda-aditya/praxis";
 export const BLOB = `${REPO_URL}/blob/main`;
@@ -26,15 +24,23 @@ const SECTIONS: Record<Version, [string, string][]> = {
   v1: [["live", "Live"], ["backtest", "Backtest"], ["exposures", "Exposures"], ["factors", "Factors"], ["orderbooks", "Order books"], ["method", "Method"]],
 }; // fmt: skip
 
+/**
+ * A link to the site's other page, as an ordinary page load. The framework's own link swaps the page in place and
+ * then scrolls to its first part that isn't sticky, which on these pages left the reader at the footer.
+ */
+export function PageLink({ to, ...rest }: { to: string } & Omit<React.ComponentProps<"a">, "href">) {
+  return <a href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}${to}`} {...rest} />;
+}
+
 /** The choice of which study to view, at the top of both pages. */
 export function VersionSwitch({ version }: { version: Version }) {
   return (
     <nav aria-label="Version" className="mb-10 flex flex-wrap items-center gap-2" data-testid="versions">
       {VERSIONS.map((v) => (
-        <Link key={v.id} href={v.path} prefetch={false} className="pill min-h-11 gap-2 px-4" aria-current={v.id === version ? "page" : undefined}>
+        <PageLink key={v.id} to={v.path} className="pill min-h-11 gap-2 px-4" aria-current={v.id === version ? "page" : undefined}>
           <b className="font-medium">{v.id}</b> {v.name}
           <span className="opacity-60">{v.note}</span>
-        </Link>
+        </PageLink>
       ))}
     </nav>
   );
