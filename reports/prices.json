@@ -1,0 +1,352 @@
+{
+  "period": [
+    "2016-01-04",
+    "2023-12-29"
+  ],
+  "failures": [],
+  "symbols": {
+    "QQQ": {
+      "sessions": 2012,
+      "missing_minutes": 115,
+      "missing_share": 0.00015,
+      "worst_day": "2016-02-22 (50 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 0,
+      "no_listing_auction": [],
+      "auction_reported_late": [],
+      "auction_vs_last_minute_bp": {
+        "median": 1.12,
+        "p99": 11.42,
+        "over_50": [
+          "2020-03-13 84 bp"
+        ]
+      },
+      "second_source": {
+        "compared": 2012,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 0,
+        "not_explained_by_last_trade": [],
+        "largest": []
+      },
+      "dividends": {
+        "stored": 33,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": [
+          "2020-09-21"
+        ]
+      }
+    },
+    "SPY": {
+      "sessions": 2012,
+      "missing_minutes": 74,
+      "missing_share": 9e-05,
+      "worst_day": "2020-03-18 (14 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 0,
+      "no_listing_auction": [],
+      "auction_reported_late": [
+        "2019-08-12"
+      ],
+      "auction_vs_last_minute_bp": {
+        "median": 0.92,
+        "p99": 7.27,
+        "over_50": [
+          "2020-03-13 60 bp",
+          "2020-03-17 55 bp"
+        ]
+      },
+      "second_source": {
+        "compared": 2012,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 11,
+        "not_explained_by_last_trade": [],
+        "largest": [
+          "2016-05-31 11.4 bp",
+          "2016-02-11 9.3 bp",
+          "2016-01-20 8.6 bp",
+          "2016-03-17 7.8 bp",
+          "2016-01-29 7.7 bp"
+        ]
+      },
+      "dividends": {
+        "stored": 32,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    },
+    "IWM": {
+      "sessions": 2012,
+      "missing_minutes": 74,
+      "missing_share": 9e-05,
+      "worst_day": "2020-03-18 (14 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 0,
+      "no_listing_auction": [
+        "2017-03-20",
+        "2019-08-12"
+      ],
+      "auction_reported_late": [],
+      "auction_vs_last_minute_bp": {
+        "median": 1.39,
+        "p99": 11.58,
+        "over_50": [
+          "2020-02-28 60 bp",
+          "2020-03-18 85 bp"
+        ]
+      },
+      "second_source": {
+        "compared": 2010,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 13,
+        "not_explained_by_last_trade": [
+          "2016-06-13",
+          "2016-07-07"
+        ],
+        "largest": [
+          "2016-06-24 15.1 bp",
+          "2016-04-29 10.7 bp",
+          "2016-01-11 9.7 bp",
+          "2016-01-04 9.1 bp",
+          "2016-07-07 7.9 bp"
+        ]
+      },
+      "dividends": {
+        "stored": 32,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    },
+    "DIA": {
+      "sessions": 2012,
+      "missing_minutes": 3707,
+      "missing_share": 0.00474,
+      "worst_day": "2019-06-17 (29 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 0,
+      "no_listing_auction": [
+        "2017-03-20"
+      ],
+      "auction_reported_late": [
+        "2019-08-12"
+      ],
+      "auction_vs_last_minute_bp": {
+        "median": 0.85,
+        "p99": 6.59,
+        "over_50": []
+      },
+      "second_source": {
+        "compared": 2011,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 2,
+        "not_explained_by_last_trade": [],
+        "largest": [
+          "2016-06-24 8.1 bp",
+          "2016-02-29 7.3 bp"
+        ]
+      },
+      "dividends": {
+        "stored": 96,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    },
+    "SOXX": {
+      "sessions": 2012,
+      "missing_minutes": 100620,
+      "missing_share": 0.12867,
+      "worst_day": "2016-04-01 (244 missing)",
+      "no_trade_in_5_minutes_before_signal": 2,
+      "no_trade_in_the_entry_minute": 146,
+      "no_listing_auction": [
+        "2016-01-15"
+      ],
+      "auction_reported_late": [],
+      "auction_vs_last_minute_bp": {
+        "median": 3.21,
+        "p99": 17.08,
+        "over_50": [
+          "2016-01-06 56 bp",
+          "2020-03-18 65 bp"
+        ]
+      },
+      "second_source": {
+        "compared": 2011,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 1,
+        "not_explained_by_last_trade": [
+          "2019-08-22"
+        ],
+        "largest": [
+          "2019-08-22 6.8 bp"
+        ]
+      },
+      "dividends": {
+        "stored": 33,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    },
+    "XLP": {
+      "sessions": 2012,
+      "missing_minutes": 348,
+      "missing_share": 0.00045,
+      "worst_day": "2020-03-18 (14 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 0,
+      "no_listing_auction": [
+        "2017-03-20",
+        "2019-08-12"
+      ],
+      "auction_reported_late": [],
+      "auction_vs_last_minute_bp": {
+        "median": 1.78,
+        "p99": 10.31,
+        "over_50": []
+      },
+      "second_source": {
+        "compared": 2010,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 36,
+        "not_explained_by_last_trade": [],
+        "largest": [
+          "2016-04-18 24.4 bp",
+          "2016-04-01 24.2 bp",
+          "2016-04-20 22.8 bp",
+          "2016-03-30 15.0 bp",
+          "2016-06-06 14.9 bp"
+        ]
+      },
+      "dividends": {
+        "stored": 32,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    },
+    "VIG": {
+      "sessions": 2012,
+      "missing_minutes": 34136,
+      "missing_share": 0.04365,
+      "worst_day": "2017-10-09 (92 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 11,
+      "no_listing_auction": [
+        "2017-03-20",
+        "2018-05-25",
+        "2019-01-17"
+      ],
+      "auction_reported_late": [
+        "2019-08-12"
+      ],
+      "auction_vs_last_minute_bp": {
+        "median": 1.24,
+        "p99": 6.99,
+        "over_50": [
+          "2020-03-17 74 bp"
+        ]
+      },
+      "second_source": {
+        "compared": 2009,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 0,
+        "not_explained_by_last_trade": [],
+        "largest": []
+      },
+      "dividends": {
+        "stored": 32,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    },
+    "USMV": {
+      "sessions": 2012,
+      "missing_minutes": 14593,
+      "missing_share": 0.01866,
+      "worst_day": "2017-10-09 (97 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 22,
+      "no_listing_auction": [
+        "2017-03-20",
+        "2017-09-12",
+        "2019-08-12"
+      ],
+      "auction_reported_late": [],
+      "auction_vs_last_minute_bp": {
+        "median": 1.94,
+        "p99": 10.33,
+        "over_50": [
+          "2020-02-28 76 bp",
+          "2020-03-17 115 bp"
+        ]
+      },
+      "second_source": {
+        "compared": 2009,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 4,
+        "not_explained_by_last_trade": [
+          "2016-01-27"
+        ],
+        "largest": [
+          "2016-01-27 9.9 bp",
+          "2016-09-08 6.5 bp",
+          "2016-08-15 6.4 bp",
+          "2016-07-19 6.4 bp"
+        ]
+      },
+      "dividends": {
+        "stored": 33,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    },
+    "MDY": {
+      "sessions": 2012,
+      "missing_minutes": 64570,
+      "missing_share": 0.08257,
+      "worst_day": "2021-08-16 (165 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 66,
+      "no_listing_auction": [
+        "2017-03-20"
+      ],
+      "auction_reported_late": [
+        "2019-08-12"
+      ],
+      "auction_vs_last_minute_bp": {
+        "median": 0.9,
+        "p99": 7.73,
+        "over_50": [
+          "2020-03-16 99 bp"
+        ]
+      },
+      "second_source": {
+        "compared": 2011,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 12,
+        "not_explained_by_last_trade": [],
+        "largest": [
+          "2016-08-24 11.6 bp",
+          "2016-06-29 11.2 bp",
+          "2016-07-21 11.1 bp",
+          "2016-06-21 9.6 bp",
+          "2016-07-18 7.5 bp"
+        ]
+      },
+      "dividends": {
+        "stored": 32,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": [
+          "2021-06-18"
+        ]
+      }
+    }
+  }
+}

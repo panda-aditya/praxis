@@ -15,6 +15,8 @@ from praxis.store.prices import (
 )
 from praxis.store.schema import MIGRATIONS, connect, migrate
 
+pytestmark = pytest.mark.usefixtures("open_holdout")  # some dates are after 2023
+
 SESSIONS = [date(2021, 3, d) for d in (1, 2, 3, 4, 5, 8)]
 RAW_CLOSES = [100.0, 102.0, 104.0, 26.5, 27.0, 26.0]
 SPLIT_EX, DIV_EX = date(2021, 3, 4), date(2021, 3, 8)

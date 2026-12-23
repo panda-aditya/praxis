@@ -24,6 +24,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Literal
 
+from praxis import holdout
 from praxis.timeutil import from_iso, require_utc, to_iso
 
 Adjustment = Literal["raw", "split", "total"]
@@ -77,6 +78,12 @@ class OpeningAuction:
     available_at: datetime
 
 
+# Every table that holds prices or actions, with the column that dates them.
+_DATED = (("bars", "session"), ("bar_revisions", "session"), ("opening_auctions", "session"),
+          ("auction_revisions", "session"), ("corporate_actions", "ex_date"),
+          ("action_changes", "ex_date"))  # fmt: skip
+
+
 class PriceStore:
     def __init__(self, conn: sqlite3.Connection):
         self.conn = conn
@@ -84,6 +91,10 @@ class PriceStore:
         # source names; one shared object per distinct value keeps a full load small.
         self._shared: dict[str, object] = {}
         self.last_revised = 0  # bars whose earlier version the last write_bars kept
+        for table, column in _DATED:
+            (last,) = conn.execute(f"SELECT MAX({column}) FROM {table}").fetchone()
+            if last is not None:
+                holdout.check(date.fromisoformat(last), f"this store's {table}")
 
     # --- writes ---------------------------------------------------------------------
 
@@ -109,6 +120,7 @@ class PriceStore:
             for b in bars_list
         ]
         for b in bars_list:
+            holdout.check(b.session, b.symbol)
             problem = bar_problem(b)
             if problem:
                 raise ValueError(f"{b.symbol} {b.session}: {problem}")
@@ -133,6 +145,9 @@ class PriceStore:
         """Store auction prices; a stored price replaced by a different one is kept in
         ``auction_revisions`` first."""
         stamp = to_iso(ingested_at)
+        auctions = list(auctions)
+        for a in auctions:
+            holdout.check(a.session, a.symbol)
         rows = [
             (a.symbol, a.session.isoformat(), a.price, a.size, a.exchange, a.source,
              to_iso(_ceil_second(a.available_at)), stamp)
@@ -157,6 +172,7 @@ class PriceStore:
     ) -> list[tuple[date, float, datetime, datetime]]:
         """(session, replaced price, its available_at, when it was replaced), in order of
         replacement."""
+        holdout.check(end, symbol)
         rows = self.conn.execute(
             "SELECT session, price, available_at, replaced_at FROM auction_revisions "
             "WHERE symbol = ? AND session BETWEEN ? AND ? ORDER BY revision",
@@ -167,6 +183,7 @@ class PriceStore:
 
     def opening_times(self, symbol: str, start: date, end: date) -> dict[date, datetime]:
         """When each stored opening-auction price became known (its print)."""
+        holdout.check(end, symbol)
         rows = self.conn.execute(
             "SELECT session, available_at FROM opening_auctions WHERE symbol = ? "
             "AND session BETWEEN ? AND ?",
@@ -176,6 +193,7 @@ class PriceStore:
 
     def opening_prices(self, symbol: str, start: date, end: date) -> dict[date, float]:
         """Opening-auction price by session (the market's own record, for fills)."""
+        holdout.check(end, symbol)
         rows = self.conn.execute(
             "SELECT session, price FROM opening_auctions WHERE symbol = ? "
             "AND session BETWEEN ? AND ?",
@@ -269,6 +287,9 @@ class PriceStore:
 
     def _insert_actions(self, actions: Iterable[CorporateAction], ingested_at: datetime) -> int:
         stamp = to_iso(ingested_at)
+        actions = list(actions)
+        for a in actions:
+            holdout.check(a.ex_date, a.symbol)
         rows = [
             (
                 a.id,
@@ -343,6 +364,7 @@ class PriceStore:
         adjustment: Adjustment = "raw",
     ) -> list[Bar]:
         """Bars for ``start..end`` known at ``as_of``, optionally adjusted as of then."""
+        holdout.check(end, symbol)
         as_of = require_utc(as_of)
         rows = self.conn.execute(
             "SELECT * FROM bars WHERE symbol = ? AND session BETWEEN ? AND ? ORDER BY session",
@@ -374,6 +396,7 @@ class PriceStore:
 
     def actions_on(self, ex_date: date, as_of: datetime) -> list[CorporateAction]:
         """Every known action with this ex-date (for applying to holdings)."""
+        holdout.check(ex_date, "corporate actions")
         rows = self.conn.execute(
             "SELECT id, symbol, kind, ex_date, ratio, cash, record_date, payable_date, "
             "source, available_at FROM corporate_actions "
@@ -383,6 +406,7 @@ class PriceStore:
         return [_action(r) for r in rows]
 
     def last_bar_on_or_before(self, symbol: str, session: date, as_of: datetime) -> Bar | None:
+        holdout.check(session, symbol)
         row = self.conn.execute(
             "SELECT * FROM bars WHERE symbol = ? AND session <= ? AND available_at <= ? "
             "ORDER BY session DESC LIMIT 1",
@@ -399,6 +423,7 @@ class PriceStore:
         """Versions of bars the source later revised: (the version, when it was replaced),
         by session and order of replacement. A version was what the store held until
         it was replaced."""
+        holdout.check(end, symbol)
         rows = self.conn.execute(
             f"SELECT {_BAR_COLUMNS}, replaced_at FROM bar_revisions WHERE symbol = ? "
             "AND session BETWEEN ? AND ? ORDER BY session, revision",

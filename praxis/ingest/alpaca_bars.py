@@ -30,12 +30,12 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as clock
 from typing import Any
 
-from praxis import calendar
+from praxis import calendar, holdout
 from praxis.config import AlpacaKeys
 from praxis.store.prices import Bar, CorporateAction, OpeningAuction
 from praxis.timeutil import require_utc, utc_now
@@ -51,7 +51,7 @@ class AlpacaError(RuntimeError):
 
 def http_fetch(keys: AlpacaKeys, *, retries: int = 5, pause: float = 1.0) -> Fetch:
     """A fetch function that signs requests and retries rate limits, server errors and
-    dropped connections."""
+    dropped connections. A request that reaches into the closed holdout is never sent."""
     headers = {
         "APCA-API-KEY-ID": keys.key_id,
         "APCA-API-SECRET-KEY": keys.secret,
@@ -59,6 +59,7 @@ def http_fetch(keys: AlpacaKeys, *, retries: int = 5, pause: float = 1.0) -> Fet
     }
 
     def fetch(path: str, params: dict[str, str]) -> dict[str, Any]:
+        holdout.check_request(path, params)
         url = f"{DATA_URL}{path}?{urllib.parse.urlencode(params)}"
         for attempt in range(retries + 1):
             req = urllib.request.Request(url, headers=headers)
@@ -147,11 +148,40 @@ class AlpacaData:
                         out.setdefault(symbol, []).append(bar)
         return out
 
-    def opening_auctions(
+    def minute_rows(self, symbol: str, start: date, end: date) -> list[dict[str, Any]]:
+        """Raw one-minute bars, extended hours included, by ticker as it traded then."""
+        params = {
+            "symbols": symbol,
+            "timeframe": "1Min",
+            "start": start.isoformat(),
+            "end": end_param(end, utc_now()),
+            "adjustment": "raw",
+            "asof": "-",
+            "feed": self.feed,
+            "limit": "10000",
+            "sort": "asc",
+        }
+        pages = self._pages("/v2/stocks/bars", params)
+        return [r for page in pages for r in (page.get("bars") or {}).get(symbol, [])]
+
+    def quote_rows(self, symbol: str, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        """Every change of the national best bid and offer from ``start`` to ``end``."""
+        params = {
+            "symbols": symbol,
+            "start": require_utc(start).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "end": require_utc(end).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "asof": "-",
+            "feed": self.feed,
+            "limit": "10000",
+            "sort": "asc",
+        }
+        pages = self._pages("/v2/stocks/quotes", params)
+        return [r for page in pages for r in (page.get("quotes") or {}).get(symbol, [])]
+
+    def auction_days(
         self, symbols: Sequence[str], start: date, end: date
-    ) -> dict[str, list[OpeningAuction]]:
-        """Each session's opening-auction price over ``start..end``, read by ticker as it
-        traded on each date (like ``daily_bars``)."""
+    ) -> Iterator[tuple[str, dict[str, Any]]]:
+        """Each symbol's raw auction record for each day, by ticker as it traded then."""
         params = {
             "symbols": ",".join(symbols),
             "start": start.isoformat(),
@@ -161,17 +191,25 @@ class AlpacaData:
             "limit": "10000",
             "sort": "asc",
         }
-        best: dict[tuple[str, date], OpeningAuction] = {}
-        source = f"alpaca:{self.feed}:auction"
         for page in self._pages("/v2/stocks/auctions", params):
             for symbol, days in (page.get("auctions") or {}).items():
                 for day in days:
-                    a = parse_opening_auction(symbol, day, source)
-                    # A day may be split across pages: keep its largest print.
-                    if a is not None and (
-                        (symbol, a.session) not in best or a.size > best[symbol, a.session].size
-                    ):
-                        best[symbol, a.session] = a
+                    yield symbol, day
+
+    def opening_auctions(
+        self, symbols: Sequence[str], start: date, end: date
+    ) -> dict[str, list[OpeningAuction]]:
+        """Each session's opening-auction price over ``start..end``, read by ticker as it
+        traded on each date (like ``daily_bars``)."""
+        best: dict[tuple[str, date], OpeningAuction] = {}
+        source = f"alpaca:{self.feed}:auction"
+        for symbol, day in self.auction_days(symbols, start, end):
+            a = parse_opening_auction(symbol, day, source)
+            # A day may be split across pages: keep its largest print.
+            if a is not None and (
+                (symbol, a.session) not in best or a.size > best[symbol, a.session].size
+            ):
+                best[symbol, a.session] = a
         out: dict[str, list[OpeningAuction]] = {s: [] for s in symbols}
         for (symbol, _), a in sorted(best.items()):
             out.setdefault(symbol, []).append(a)

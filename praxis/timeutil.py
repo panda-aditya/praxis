@@ -5,6 +5,10 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 
+class LookAheadError(RuntimeError):
+    """Something was read for a decision taken before it was known."""
+
+
 def require_utc(ts: datetime) -> datetime:
     """Return ``ts`` in UTC; raise on a naive datetime rather than guess its zone."""
     if ts.tzinfo is None or ts.utcoffset() is None:

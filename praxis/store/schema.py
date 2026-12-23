@@ -31,6 +31,10 @@ so a backtest can ask "what was known at time T?" without seeing later informati
   the saved copies of the fund files. ``available_at`` is the fetch that first showed it, or
   the next session's open (an assumption) for rows already in the first saved copy.
 - ``fund_reports``: a fund's net assets from Form N-PORT, usable from EDGAR's acceptance.
+- ``closing_auctions``: each session's largest closing-auction print, the official close.
+- ``spread_samples``: bid-ask spreads just after 15:31 on sampled days, for the cost estimates.
+
+Minute bars are too many for this file and live in ``praxis.market.minutes``.
 
 The ``sec_*`` and ``results_releases`` tables belong to the first version. They stay because
 migrations are never edited, and dropping them would empty an archived store opened here.
@@ -228,6 +232,31 @@ MIGRATIONS: tuple[str, ...] = (
         ingested_at   TEXT NOT NULL
     ) WITHOUT ROWID;
     CREATE INDEX fund_reports_by_ticker ON fund_reports (ticker, available_at);
+    """,
+    # 8: closing auctions, and spreads measured from quotes on sampled days
+    """
+    CREATE TABLE closing_auctions (
+        symbol        TEXT NOT NULL,
+        session       TEXT NOT NULL,
+        price         REAL NOT NULL CHECK (price > 0),
+        size          REAL NOT NULL CHECK (size > 0),
+        exchange      TEXT NOT NULL,
+        source        TEXT NOT NULL,
+        available_at  TEXT NOT NULL,
+        ingested_at   TEXT NOT NULL,
+        PRIMARY KEY (symbol, session)
+    ) WITHOUT ROWID;
+
+    CREATE TABLE spread_samples (
+        symbol        TEXT NOT NULL,
+        session       TEXT NOT NULL,
+        quotes        INTEGER NOT NULL,
+        spread_bp     REAL NOT NULL,        -- time-weighted over the first ten seconds
+        mid           REAL NOT NULL CHECK (mid > 0),  -- at the start
+        available_at  TEXT NOT NULL,
+        ingested_at   TEXT NOT NULL,
+        PRIMARY KEY (symbol, session)
+    ) WITHOUT ROWID;
     """,
 )
 

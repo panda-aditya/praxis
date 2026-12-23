@@ -21,6 +21,7 @@ from praxis.store.schema import connect
 from praxis.timeutil import to_iso
 
 AS_OF = datetime(2026, 1, 1, tzinfo=UTC)
+pytestmark = pytest.mark.usefixtures("open_holdout")  # some dates are after 2023
 FAR_FUTURE = datetime(2100, 1, 1, tzinfo=UTC)
 
 

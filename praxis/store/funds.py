@@ -12,11 +12,7 @@ from datetime import date, datetime
 
 from praxis.funds.fund_day import FundVersion, available_from
 from praxis.funds.nport import FundReport
-from praxis.timeutil import from_iso, to_iso
-
-
-class LookAheadError(RuntimeError):
-    pass
+from praxis.timeutil import LookAheadError, from_iso, to_iso
 
 
 class MissingFundDataError(LookupError):

@@ -18,8 +18,9 @@ from praxis.funds.fund_day import (
     assets_error,
     missing_sessions,
 )
-from praxis.store.funds import FundStore, LookAheadError, MissingFundDataError
+from praxis.store.funds import FundStore, MissingFundDataError
 from praxis.store.schema import connect
+from praxis.timeutil import LookAheadError
 
 HEAD = ",".join(proshares.COLUMNS)
 NOW = datetime(2026, 12, 23, 6, tzinfo=UTC)

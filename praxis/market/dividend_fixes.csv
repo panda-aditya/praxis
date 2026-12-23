@@ -1,0 +1,10 @@
+symbol,ex_date,change,cash,evidence
+DIA,2016-03-18,add,0.375,missing from the vendor; listed by Yahoo Finance; the monthly schedule has a gap
+SPY,2016-03-18,add,1.05,missing from the vendor; listed by Yahoo Finance; the quarterly schedule has a gap
+XLP,2016-03-18,add,0.271,missing from the vendor; listed by Yahoo Finance; the quarterly schedule has a gap
+SPY,2018-06-15,add,1.246,missing from the vendor; listed by Yahoo Finance; the quarterly schedule has a gap
+QQQ,2022-09-19,once,0.51856,listed twice by the vendor; listed once by Yahoo Finance and Nasdaq
+DIA,2023-12-15,add,0.833,missing from the vendor; listed by Yahoo Finance; the monthly schedule has a gap
+MDY,2023-12-15,add,1.891,missing from the vendor; listed by Yahoo Finance; the quarterly schedule has a gap
+SPY,2023-12-15,add,1.906,missing from the vendor; listed by Yahoo Finance; the quarterly schedule has a gap
+QQQ,2023-12-27,add,0.21584,missing from the vendor; listed by Yahoo Finance and Nasdaq
