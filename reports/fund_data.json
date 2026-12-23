@@ -1,0 +1,355 @@
+{
+ "proshares": {
+  "DDM": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.0,
+   "filings": 28,
+   "worst_filing_error": 7.8e-05,
+   "worst_filing_date": "2021-05-31"
+  },
+  "DOG": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 1e-06,
+   "filings": 28,
+   "worst_filing_error": 7.9e-05,
+   "worst_filing_date": "2021-05-31"
+  },
+  "DXD": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 1.6e-05,
+   "filings": 28,
+   "worst_filing_error": 0.000153,
+   "worst_filing_date": "2025-08-31"
+  },
+  "MVV": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.0,
+   "filings": 0,
+   "worst_filing_error": null,
+   "worst_filing_date": null
+  },
+  "MYY": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 1.8e-05,
+   "filings": 28,
+   "worst_filing_error": 0.000171,
+   "worst_filing_date": "2025-08-31"
+  },
+  "MZZ": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.000401,
+   "filings": 28,
+   "worst_filing_error": 0.000216,
+   "worst_filing_date": "2019-11-30"
+  },
+  "PSQ": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.0,
+   "filings": 28,
+   "worst_filing_error": 9.3e-05,
+   "worst_filing_date": "2025-08-31"
+  },
+  "QID": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.000141,
+   "filings": 28,
+   "worst_filing_error": 0.000105,
+   "worst_filing_date": "2019-11-30"
+  },
+  "QLD": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.0,
+   "filings": 28,
+   "worst_filing_error": 7.8e-05,
+   "worst_filing_date": "2021-05-31"
+  },
+  "RWM": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.0,
+   "filings": 28,
+   "worst_filing_error": 7.9e-05,
+   "worst_filing_date": "2021-05-31"
+  },
+  "SDOW": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.000182,
+   "filings": 28,
+   "worst_filing_error": 0.000114,
+   "worst_filing_date": "2025-11-30"
+  },
+  "SDS": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 5e-06,
+   "filings": 28,
+   "worst_filing_error": 7e-05,
+   "worst_filing_date": "2021-05-31"
+  },
+  "SH": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 1e-06,
+   "filings": 28,
+   "worst_filing_error": 0.000182,
+   "worst_filing_date": "2019-11-30"
+  },
+  "SMDD": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.006319,
+   "filings": 28,
+   "worst_filing_error": 0.000784,
+   "worst_filing_date": "2019-11-30"
+  },
+  "SPXU": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.000148,
+   "filings": 28,
+   "worst_filing_error": 0.000107,
+   "worst_filing_date": "2019-11-30"
+  },
+  "SQQQ": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.00349,
+   "filings": 28,
+   "worst_filing_error": 7.7e-05,
+   "worst_filing_date": "2021-05-31"
+  },
+  "SRTY": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.00081,
+   "filings": 28,
+   "worst_filing_error": 0.000205,
+   "worst_filing_date": "2019-11-30"
+  },
+  "SSO": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.0,
+   "filings": 0,
+   "worst_filing_error": null,
+   "worst_filing_date": null
+  },
+  "TQQQ": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.0,
+   "filings": 28,
+   "worst_filing_error": 7.2e-05,
+   "worst_filing_date": "2021-05-31"
+  },
+  "TWM": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 1e-05,
+   "filings": 28,
+   "worst_filing_error": 0.000165,
+   "worst_filing_date": "2025-08-31"
+  },
+  "UDOW": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.0,
+   "filings": 28,
+   "worst_filing_error": 7.4e-05,
+   "worst_filing_date": "2021-05-31"
+  },
+  "UMDD": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.0,
+   "filings": 0,
+   "worst_filing_error": null,
+   "worst_filing_date": null
+  },
+  "UPRO": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.0,
+   "filings": 0,
+   "worst_filing_error": null,
+   "worst_filing_date": null
+  },
+  "URTY": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.0,
+   "filings": 0,
+   "worst_filing_error": null,
+   "worst_filing_date": null
+  },
+  "UWM": {
+   "first": "2015-12-01",
+   "last": "2026-12-22",
+   "sessions": 2781,
+   "missing": 0,
+   "worst_assets_error": 0.0,
+   "filings": 0,
+   "worst_filing_error": null,
+   "worst_filing_date": null
+  }
+ },
+ "direxion_filings": {
+  "SOXL": {
+   "filings": 28,
+   "first": "2019-10-31",
+   "last": "2026-07-31",
+   "days_to_public": [
+    56,
+    63
+   ]
+  },
+  "SOXS": {
+   "filings": 28,
+   "first": "2019-10-31",
+   "last": "2026-07-31",
+   "days_to_public": [
+    56,
+    63
+   ]
+  },
+  "SPXL": {
+   "filings": 28,
+   "first": "2019-10-31",
+   "last": "2026-07-31",
+   "days_to_public": [
+    56,
+    63
+   ]
+  },
+  "SPXS": {
+   "filings": 28,
+   "first": "2019-10-31",
+   "last": "2026-07-31",
+   "days_to_public": [
+    56,
+    63
+   ]
+  },
+  "TNA": {
+   "filings": 28,
+   "first": "2019-10-31",
+   "last": "2026-07-31",
+   "days_to_public": [
+    56,
+    63
+   ]
+  },
+  "TZA": {
+   "filings": 28,
+   "first": "2019-10-31",
+   "last": "2026-07-31",
+   "days_to_public": [
+    56,
+    63
+   ]
+  }
+ },
+ "flow_per_1pct_musd": {
+  "QQQ": {
+   "2016-01-04": 173.5,
+   "2019-12-31": 460.9,
+   "2023-12-29": 1756.7
+  },
+  "SPY": {
+   "2016-01-04": 272.2,
+   "2019-12-31": 319.3,
+   "2023-12-29": 453.6
+  },
+  "DIA": {
+   "2016-01-04": 53.3,
+   "2019-12-31": 76.1,
+   "2023-12-29": 111.9
+  },
+  "IWM": {
+   "2016-01-04": 34.7,
+   "2019-12-31": 27.2,
+   "2023-12-29": 53.5
+  },
+  "MDY": {
+   "2016-01-04": 5.7,
+   "2019-12-31": 5.2,
+   "2023-12-29": 5.4
+  }
+ },
+ "share_booking": {
+  "quarters": 175,
+  "worst_with_earlier_shares": 0.000165,
+  "best_with_same_day_shares": 0.010183
+ },
+ "prospectuses": {
+  "filings": 420,
+  "state_objective": 395,
+  "agree": 395
+ },
+ "saved_copies": {
+  "latest": "2026-12-23T05:42:22+00:00",
+  "days_recorded": 1,
+  "closes_timed": 0,
+  "most_hours_until_seen": null,
+  "corrections": 0
+ },
+ "failures": []
+}

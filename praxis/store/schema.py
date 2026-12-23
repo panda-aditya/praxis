@@ -27,6 +27,13 @@ so a backtest can ask "what was known at time T?" without seeing later informati
   replaced (``old``) and the ids it added alongside (``added``), under one change number,
   so the actions held at any earlier time can be rebuilt. A write that only adds records
   nothing: a new action is taken as known from its own ``available_at``, as a new bar is.
+- ``fund_days``: every version of each fund's NAV, shares and assets at a close, rebuilt from
+  the saved copies of the fund files. ``available_at`` is the fetch that first showed it, or
+  the next session's open (an assumption) for rows already in the first saved copy.
+- ``fund_reports``: a fund's net assets from Form N-PORT, usable from EDGAR's acceptance.
+
+The ``sec_*`` and ``results_releases`` tables belong to the first version. They stay because
+migrations are never edited, and dropping them would empty an archived store opened here.
 
 Times are stored as ISO 8601 text in UTC (``YYYY-MM-DDTHH:MM:SS+00:00``) and dates as
 ``YYYY-MM-DD``, so text comparison orders them correctly. Migrations apply in order and
@@ -193,6 +200,34 @@ MIGRATIONS: tuple[str, ...] = (
         PRIMARY KEY (change, role, id)
     ) WITHOUT ROWID;
     CREATE INDEX action_changes_by_symbol ON action_changes (symbol);
+    """,
+    # 7: fund sizes at each close, and net assets from Form N-PORT
+    """
+    CREATE TABLE fund_days (
+        ticker        TEXT NOT NULL,
+        session       TEXT NOT NULL,
+        version       INTEGER NOT NULL,     -- 1 is the first; a correction adds the next
+        nav           REAL NOT NULL CHECK (nav > 0),
+        shares        REAL NOT NULL CHECK (shares > 0),
+        assets        REAL NOT NULL CHECK (assets > 0),
+        source        TEXT NOT NULL,
+        available_at  TEXT NOT NULL,
+        availability_source TEXT NOT NULL CHECK (availability_source IN ('observed', 'assumed')),
+        seen_at       TEXT NOT NULL,        -- when the first copy showing it was fetched
+        PRIMARY KEY (ticker, session, version)
+    ) WITHOUT ROWID;
+
+    CREATE TABLE fund_reports (
+        accession     TEXT PRIMARY KEY,
+        ticker        TEXT NOT NULL,
+        series_id     TEXT NOT NULL,
+        form          TEXT NOT NULL,
+        report_date   TEXT NOT NULL,
+        net_assets    REAL NOT NULL CHECK (net_assets > 0),
+        available_at  TEXT NOT NULL,
+        ingested_at   TEXT NOT NULL
+    ) WITHOUT ROWID;
+    CREATE INDEX fund_reports_by_ticker ON fund_reports (ticker, available_at);
     """,
 )
 

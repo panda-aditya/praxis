@@ -1,0 +1,3394 @@
+{
+ "prospectuses": [
+  {
+   "ticker": "DDM",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332165",
+   "leverage": 2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DDM",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728165",
+   "leverage": 2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DDM",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302323",
+   "leverage": 2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DDM",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162623",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "DDM",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-288019",
+   "leverage": 2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DDM",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257575",
+   "leverage": 2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DDM",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256556",
+   "leverage": 2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DDM",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005478",
+   "leverage": 2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DDM",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006376",
+   "leverage": 2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DDM",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006714",
+   "leverage": 2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DDM",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005649",
+   "leverage": 2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DDM",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220589",
+   "leverage": 2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DDM",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001006",
+   "leverage": 2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DOG",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332051",
+   "leverage": -1,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DOG",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728193",
+   "leverage": -1,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DOG",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302261",
+   "leverage": -1,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DOG",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162607",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "DOG",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-287982",
+   "leverage": -1,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DOG",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257551",
+   "leverage": -1,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DOG",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256491",
+   "leverage": -1,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DOG",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005566",
+   "leverage": -1,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DOG",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006319",
+   "leverage": -1,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DOG",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006642",
+   "leverage": -1,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DOG",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005629",
+   "leverage": -1,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DOG",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220594",
+   "leverage": -1,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DOG",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-000967",
+   "leverage": -1,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DXD",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332062",
+   "leverage": -2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DXD",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728200",
+   "leverage": -2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DXD",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302197",
+   "leverage": -2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DXD",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162573",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "DXD",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-288057",
+   "leverage": -2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DXD",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257560",
+   "leverage": -2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DXD",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256547",
+   "leverage": -2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DXD",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005503",
+   "leverage": -2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DXD",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006279",
+   "leverage": -2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DXD",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006615",
+   "leverage": -2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DXD",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005570",
+   "leverage": -2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DXD",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220502",
+   "leverage": -2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "DXD",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001004",
+   "leverage": -2,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "MVV",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332166",
+   "leverage": 2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MVV",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728167",
+   "leverage": 2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MVV",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302329",
+   "leverage": 2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MVV",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162654",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "MVV",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-288103",
+   "leverage": 2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MVV",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257616",
+   "leverage": 2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MVV",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256534",
+   "leverage": 2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MVV",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005472",
+   "leverage": 2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MVV",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006357",
+   "leverage": 2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MVV",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006720",
+   "leverage": 2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MVV",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005634",
+   "leverage": 2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MVV",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220605",
+   "leverage": 2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MVV",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001003",
+   "leverage": 2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MYY",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332053",
+   "leverage": -1,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MYY",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728194",
+   "leverage": -1,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MYY",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302272",
+   "leverage": -1,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MYY",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162696",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "MYY",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-287994",
+   "leverage": -1,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MYY",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257586",
+   "leverage": -1,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MYY",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256448",
+   "leverage": -1,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MYY",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005463",
+   "leverage": -1,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MYY",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006361",
+   "leverage": -1,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MYY",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006707",
+   "leverage": -1,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MYY",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005619",
+   "leverage": -1,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MYY",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220619",
+   "leverage": -1,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MYY",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-000981",
+   "leverage": -1,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MZZ",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332063",
+   "leverage": -2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MZZ",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728215",
+   "leverage": -2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MZZ",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302212",
+   "leverage": -2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MZZ",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162693",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "MZZ",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-287967",
+   "leverage": -2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MZZ",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257461",
+   "leverage": -2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MZZ",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256488",
+   "leverage": -2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MZZ",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005524",
+   "leverage": -2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MZZ",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006300",
+   "leverage": -2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MZZ",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006638",
+   "leverage": -2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MZZ",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005579",
+   "leverage": -2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MZZ",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220553",
+   "leverage": -2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "MZZ",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-000991",
+   "leverage": -2,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "PSQ",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332049",
+   "leverage": -1,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "PSQ",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728182",
+   "leverage": -1,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "PSQ",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302256",
+   "leverage": -1,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "PSQ",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162584",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "PSQ",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-288003",
+   "leverage": -1,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "PSQ",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257612",
+   "leverage": -1,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "PSQ",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256560",
+   "leverage": -1,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "PSQ",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005453",
+   "leverage": -1,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "PSQ",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006340",
+   "leverage": -1,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "PSQ",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006694",
+   "leverage": -1,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "PSQ",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005614",
+   "leverage": -1,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "PSQ",
+   "filed": "2024-11-13",
+   "accession": "0001683863-24-008325",
+   "leverage": -1,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "PSQ",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220612",
+   "leverage": -1,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "PSQ",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-000983",
+   "leverage": -1,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QID",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332061",
+   "leverage": -2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QID",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728198",
+   "leverage": -2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QID",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302180",
+   "leverage": -2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QID",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162600",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "QID",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-288030",
+   "leverage": -2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QID",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257515",
+   "leverage": -2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QID",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256561",
+   "leverage": -2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QID",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005511",
+   "leverage": -2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QID",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006386",
+   "leverage": -2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QID",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006660",
+   "leverage": -2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QID",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005562",
+   "leverage": -2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QID",
+   "filed": "2024-11-13",
+   "accession": "0001683863-24-008318",
+   "leverage": -2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QID",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220497",
+   "leverage": -2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QID",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001042",
+   "leverage": -2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QLD",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332163",
+   "leverage": 2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QLD",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728163",
+   "leverage": 2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QLD",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302317",
+   "leverage": 2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QLD",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162649",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "QLD",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-288049",
+   "leverage": 2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QLD",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257474",
+   "leverage": 2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QLD",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256573",
+   "leverage": 2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QLD",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005476",
+   "leverage": 2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QLD",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006363",
+   "leverage": 2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QLD",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006705",
+   "leverage": 2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QLD",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005628",
+   "leverage": 2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QLD",
+   "filed": "2024-11-13",
+   "accession": "0001683863-24-008327",
+   "leverage": 2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QLD",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220593",
+   "leverage": 2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "QLD",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001007",
+   "leverage": 2,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "RWM",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332057",
+   "leverage": -1,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "RWM",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728195",
+   "leverage": -1,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "RWM",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302278",
+   "leverage": -1,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "RWM",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162570",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "RWM",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-287947",
+   "leverage": -1,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "RWM",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257473",
+   "leverage": -1,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "RWM",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256480",
+   "leverage": -1,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "RWM",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005455",
+   "leverage": -1,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "RWM",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006352",
+   "leverage": -1,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "RWM",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006679",
+   "leverage": -1,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "RWM",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005612",
+   "leverage": -1,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "RWM",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220608",
+   "leverage": -1,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "RWM",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-000984",
+   "leverage": -1,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "SDOW",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332070",
+   "leverage": -3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "SDOW",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728222",
+   "leverage": -3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "SDOW",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302244",
+   "leverage": -3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "SDOW",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162610",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "SDOW",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-287963",
+   "leverage": -3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "SDOW",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257470",
+   "leverage": -3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "SDOW",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256514",
+   "leverage": -3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "SDOW",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005489",
+   "leverage": -3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "SDOW",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006375",
+   "leverage": -3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "SDOW",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006692",
+   "leverage": -3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "SDOW",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005602",
+   "leverage": -3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "SDOW",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220610",
+   "leverage": -3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "SDOW",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001034",
+   "leverage": -3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "SDS",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332060",
+   "leverage": -2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SDS",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728197",
+   "leverage": -2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SDS",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302176",
+   "leverage": -2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SDS",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162616",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "SDS",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-288040",
+   "leverage": -2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SDS",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257540",
+   "leverage": -2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SDS",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256575",
+   "leverage": -2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SDS",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005520",
+   "leverage": -2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SDS",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006303",
+   "leverage": -2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SDS",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006616",
+   "leverage": -2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SDS",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005573",
+   "leverage": -2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SDS",
+   "filed": "2025-04-07",
+   "accession": "0001683863-25-003321",
+   "leverage": -2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SDS",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220522",
+   "leverage": -2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SDS",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-000995",
+   "leverage": -2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SH",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332048",
+   "leverage": -1,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SH",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728181",
+   "leverage": -1,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SH",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302248",
+   "leverage": -1,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SH",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162592",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "SH",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-287954",
+   "leverage": -1,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SH",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257487",
+   "leverage": -1,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SH",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256500",
+   "leverage": -1,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SH",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005454",
+   "leverage": -1,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SH",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006348",
+   "leverage": -1,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SH",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006682",
+   "leverage": -1,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SH",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005611",
+   "leverage": -1,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SH",
+   "filed": "2025-04-07",
+   "accession": "0001683863-25-003317",
+   "leverage": -1,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SH",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220616",
+   "leverage": -1,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SH",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-000973",
+   "leverage": -1,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SMDD",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332075",
+   "leverage": -3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "SMDD",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728241",
+   "leverage": -3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "SMDD",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302250",
+   "leverage": -3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "SMDD",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162682",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "SMDD",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-287981",
+   "leverage": -3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "SMDD",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257484",
+   "leverage": -3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "SMDD",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256565",
+   "leverage": -3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "SMDD",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005499",
+   "leverage": -3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "SMDD",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006281",
+   "leverage": -3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "SMDD",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006612",
+   "leverage": -3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "SMDD",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005603",
+   "leverage": -3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "SMDD",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220508",
+   "leverage": -3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "SMDD",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001028",
+   "leverage": -3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXL",
+   "filed": "2015-02-27",
+   "accession": "0001193125-15-070042",
+   "leverage": 3,
+   "index": "PHLX Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXL",
+   "filed": "2016-02-29",
+   "accession": "0001193125-16-485595",
+   "leverage": 3,
+   "index": "PHLX Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXL",
+   "filed": "2017-02-28",
+   "accession": "0001193125-17-059635",
+   "leverage": 3,
+   "index": "PHLX Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXL",
+   "filed": "2018-02-28",
+   "accession": "0001193125-18-061258",
+   "leverage": 3,
+   "index": "PHLX Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXL",
+   "filed": "2019-02-28",
+   "accession": "0001193125-19-054656",
+   "leverage": 3,
+   "index": "PHLX Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXL",
+   "filed": "2020-02-28",
+   "accession": "0001193125-20-053490",
+   "leverage": 3,
+   "index": "PHLX Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXL",
+   "filed": "2021-02-26",
+   "accession": "0001193125-21-060521",
+   "leverage": 3,
+   "index": "PHLX Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXL",
+   "filed": "2021-08-25",
+   "accession": "0001193125-21-255238",
+   "leverage": 3,
+   "index": "ICE Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXL",
+   "filed": "2022-02-28",
+   "accession": "0001193125-22-056507",
+   "leverage": 3,
+   "index": "ICE Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXL",
+   "filed": "2023-02-28",
+   "accession": "0001193125-23-051344",
+   "leverage": 3,
+   "index": "ICE Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXL",
+   "filed": "2024-02-28",
+   "accession": "0001193125-24-050321",
+   "leverage": 3,
+   "index": "NYSE Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXL",
+   "filed": "2025-02-28",
+   "accession": "0001193125-25-039961",
+   "leverage": 3,
+   "index": "NYSE Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXL",
+   "filed": "2026-02-27",
+   "accession": "0001193125-26-078540",
+   "leverage": 3,
+   "index": "NYSE Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXS",
+   "filed": "2015-02-27",
+   "accession": "0001193125-15-069992",
+   "leverage": -3,
+   "index": "PHLX Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXS",
+   "filed": "2016-02-29",
+   "accession": "0001193125-16-485591",
+   "leverage": -3,
+   "index": "PHLX Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXS",
+   "filed": "2016-03-04",
+   "accession": "0001193125-16-491869",
+   "leverage": -3,
+   "index": "PHLX Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXS",
+   "filed": "2017-02-28",
+   "accession": "0001193125-17-059670",
+   "leverage": -3,
+   "index": "PHLX Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXS",
+   "filed": "2018-02-28",
+   "accession": "0001193125-18-061426",
+   "leverage": -3,
+   "index": "PHLX Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXS",
+   "filed": "2019-02-28",
+   "accession": "0001193125-19-054869",
+   "leverage": -3,
+   "index": "PHLX Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXS",
+   "filed": "2020-02-28",
+   "accession": "0001193125-20-053504",
+   "leverage": -3,
+   "index": "PHLX Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXS",
+   "filed": "2021-02-26",
+   "accession": "0001193125-21-060514",
+   "leverage": -3,
+   "index": "PHLX Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXS",
+   "filed": "2021-08-25",
+   "accession": "0001193125-21-255233",
+   "leverage": -3,
+   "index": "ICE Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXS",
+   "filed": "2022-02-28",
+   "accession": "0001193125-22-056500",
+   "leverage": -3,
+   "index": "ICE Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXS",
+   "filed": "2023-02-28",
+   "accession": "0001193125-23-051345",
+   "leverage": -3,
+   "index": "ICE Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXS",
+   "filed": "2024-02-28",
+   "accession": "0001193125-24-050354",
+   "leverage": -3,
+   "index": "NYSE Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXS",
+   "filed": "2025-02-28",
+   "accession": "0001193125-25-040008",
+   "leverage": -3,
+   "index": "NYSE Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SOXS",
+   "filed": "2026-02-27",
+   "accession": "0001193125-26-078538",
+   "leverage": -3,
+   "index": "NYSE Semiconductor",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXL",
+   "filed": "2015-02-27",
+   "accession": "0001193125-15-070203",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXL",
+   "filed": "2016-02-29",
+   "accession": "0001193125-16-485496",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXL",
+   "filed": "2016-06-15",
+   "accession": "0001193125-16-622378",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXL",
+   "filed": "2017-02-28",
+   "accession": "0001193125-17-059556",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXL",
+   "filed": "2018-02-28",
+   "accession": "0001193125-18-061444",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXL",
+   "filed": "2019-02-28",
+   "accession": "0001193125-19-054667",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXL",
+   "filed": "2020-02-28",
+   "accession": "0001193125-20-053508",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXL",
+   "filed": "2021-02-26",
+   "accession": "0001193125-21-060488",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXL",
+   "filed": "2022-02-28",
+   "accession": "0001193125-22-056522",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXL",
+   "filed": "2023-02-28",
+   "accession": "0001193125-23-051364",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXL",
+   "filed": "2024-02-28",
+   "accession": "0001193125-24-050343",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXL",
+   "filed": "2025-02-28",
+   "accession": "0001193125-25-039986",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXL",
+   "filed": "2026-02-27",
+   "accession": "0001193125-26-078624",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXS",
+   "filed": "2015-02-27",
+   "accession": "0001193125-15-070059",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXS",
+   "filed": "2016-02-29",
+   "accession": "0001193125-16-485515",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXS",
+   "filed": "2016-03-04",
+   "accession": "0001193125-16-491857",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXS",
+   "filed": "2016-06-15",
+   "accession": "0001193125-16-622366",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXS",
+   "filed": "2017-02-28",
+   "accession": "0001193125-17-059540",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXS",
+   "filed": "2018-02-28",
+   "accession": "0001193125-18-061477",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXS",
+   "filed": "2019-02-28",
+   "accession": "0001193125-19-054676",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXS",
+   "filed": "2020-02-28",
+   "accession": "0001193125-20-053525",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXS",
+   "filed": "2021-02-26",
+   "accession": "0001193125-21-060534",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXS",
+   "filed": "2022-02-28",
+   "accession": "0001193125-22-056521",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXS",
+   "filed": "2023-02-28",
+   "accession": "0001193125-23-051360",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXS",
+   "filed": "2024-02-28",
+   "accession": "0001193125-24-050330",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXS",
+   "filed": "2025-02-28",
+   "accession": "0001193125-25-040017",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXS",
+   "filed": "2026-02-27",
+   "accession": "0001193125-26-078569",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXU",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332067",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXU",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728218",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXU",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302232",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXU",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162614",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "SPXU",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-288023",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXU",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257514",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXU",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256508",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXU",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005497",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXU",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006379",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXU",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006717",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXU",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005608",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXU",
+   "filed": "2025-04-07",
+   "accession": "0001683863-25-003320",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXU",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220613",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SPXU",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001033",
+   "leverage": -3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SQQQ",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332068",
+   "leverage": -3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "SQQQ",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728220",
+   "leverage": -3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "SQQQ",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302237",
+   "leverage": -3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "SQQQ",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162566",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "SQQQ",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-287997",
+   "leverage": -3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "SQQQ",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257503",
+   "leverage": -3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "SQQQ",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256505",
+   "leverage": -3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "SQQQ",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005496",
+   "leverage": -3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "SQQQ",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006377",
+   "leverage": -3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "SQQQ",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006713",
+   "leverage": -3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "SQQQ",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005605",
+   "leverage": -3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "SQQQ",
+   "filed": "2024-11-13",
+   "accession": "0001683863-24-008331",
+   "leverage": -3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "SQQQ",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220617",
+   "leverage": -3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "SQQQ",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001036",
+   "leverage": -3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "SRTY",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332076",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "SRTY",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728242",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "SRTY",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302245",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "SRTY",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162606",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "SRTY",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-288013",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "SRTY",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257512",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "SRTY",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256551",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "SRTY",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005498",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "SRTY",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006280",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "SRTY",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006609",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "SRTY",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005607",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "SRTY",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220628",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "SRTY",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001037",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "SSO",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332162",
+   "leverage": 2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SSO",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728162",
+   "leverage": 2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SSO",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302311",
+   "leverage": 2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SSO",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162612",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "SSO",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-288065",
+   "leverage": 2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SSO",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257500",
+   "leverage": 2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SSO",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256540",
+   "leverage": 2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SSO",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005490",
+   "leverage": 2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SSO",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006286",
+   "leverage": 2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SSO",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006619",
+   "leverage": 2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SSO",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005636",
+   "leverage": 2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SSO",
+   "filed": "2025-04-07",
+   "accession": "0001683863-25-003318",
+   "leverage": 2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SSO",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220595",
+   "leverage": 2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "SSO",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001012",
+   "leverage": 2,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "TNA",
+   "filed": "2015-02-27",
+   "accession": "0001193125-15-070088",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TNA",
+   "filed": "2016-02-29",
+   "accession": "0001193125-16-485535",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TNA",
+   "filed": "2016-06-15",
+   "accession": "0001193125-16-622352",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TNA",
+   "filed": "2017-02-28",
+   "accession": "0001193125-17-059524",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TNA",
+   "filed": "2018-02-28",
+   "accession": "0001193125-18-061465",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TNA",
+   "filed": "2019-02-28",
+   "accession": "0001193125-19-054864",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TNA",
+   "filed": "2020-02-28",
+   "accession": "0001193125-20-053521",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TNA",
+   "filed": "2021-02-26",
+   "accession": "0001193125-21-060489",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TNA",
+   "filed": "2022-02-28",
+   "accession": "0001193125-22-056528",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TNA",
+   "filed": "2023-02-28",
+   "accession": "0001193125-23-051372",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TNA",
+   "filed": "2024-02-28",
+   "accession": "0001193125-24-050329",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TNA",
+   "filed": "2025-02-28",
+   "accession": "0001193125-25-040034",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TNA",
+   "filed": "2026-02-27",
+   "accession": "0001193125-26-078554",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2015-05-06",
+   "accession": "0001193125-15-174088",
+   "leverage": 3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332172",
+   "leverage": 3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728171",
+   "leverage": 3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302430",
+   "leverage": 3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162661",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-288101",
+   "leverage": 3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257587",
+   "leverage": 3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256476",
+   "leverage": 3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005485",
+   "leverage": 3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006362",
+   "leverage": 3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006700",
+   "leverage": 3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005591",
+   "leverage": 3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2024-11-13",
+   "accession": "0001683863-24-008312",
+   "leverage": 3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2025-04-07",
+   "accession": "0001683863-25-003345",
+   "leverage": 3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220540",
+   "leverage": 3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "TQQQ",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001035",
+   "leverage": 3,
+   "index": "Nasdaq-100",
+   "agrees": true
+  },
+  {
+   "ticker": "TWM",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332064",
+   "leverage": -2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TWM",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728216",
+   "leverage": -2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TWM",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302222",
+   "leverage": -2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TWM",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162599",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "TWM",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-288035",
+   "leverage": -2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TWM",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257525",
+   "leverage": -2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TWM",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256531",
+   "leverage": -2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TWM",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005510",
+   "leverage": -2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TWM",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006384",
+   "leverage": -2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TWM",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006662",
+   "leverage": -2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TWM",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005566",
+   "leverage": -2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TWM",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220507",
+   "leverage": -2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TWM",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-000977",
+   "leverage": -2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TZA",
+   "filed": "2015-02-27",
+   "accession": "0001193125-15-070092",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TZA",
+   "filed": "2016-02-29",
+   "accession": "0001193125-16-485530",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TZA",
+   "filed": "2016-03-04",
+   "accession": "0001193125-16-491858",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TZA",
+   "filed": "2016-06-15",
+   "accession": "0001193125-16-622353",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TZA",
+   "filed": "2017-02-28",
+   "accession": "0001193125-17-059560",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TZA",
+   "filed": "2018-02-28",
+   "accession": "0001193125-18-061361",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TZA",
+   "filed": "2019-02-28",
+   "accession": "0001193125-19-054889",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TZA",
+   "filed": "2020-02-28",
+   "accession": "0001193125-20-053457",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TZA",
+   "filed": "2021-02-26",
+   "accession": "0001193125-21-060491",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TZA",
+   "filed": "2022-02-28",
+   "accession": "0001193125-22-056506",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TZA",
+   "filed": "2023-02-28",
+   "accession": "0001193125-23-051379",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TZA",
+   "filed": "2024-02-28",
+   "accession": "0001193125-24-050349",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TZA",
+   "filed": "2025-02-28",
+   "accession": "0001193125-25-040014",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "TZA",
+   "filed": "2026-02-27",
+   "accession": "0001193125-26-078612",
+   "leverage": -3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "UDOW",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332176",
+   "leverage": 3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "UDOW",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728172",
+   "leverage": 3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "UDOW",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302377",
+   "leverage": 3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "UDOW",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162601",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "UDOW",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-288092",
+   "leverage": 3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "UDOW",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257554",
+   "leverage": 3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "UDOW",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256574",
+   "leverage": 3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "UDOW",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005484",
+   "leverage": 3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "UDOW",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006287",
+   "leverage": 3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "UDOW",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006622",
+   "leverage": 3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "UDOW",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005584",
+   "leverage": 3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "UDOW",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220557",
+   "leverage": 3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "UDOW",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001038",
+   "leverage": 3,
+   "index": "Dow Jones Industrial Average",
+   "agrees": true
+  },
+  {
+   "ticker": "UMDD",
+   "filed": "2015-08-17",
+   "accession": "0001193125-15-293095",
+   "leverage": 3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "UMDD",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332175",
+   "leverage": 3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "UMDD",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728173",
+   "leverage": 3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "UMDD",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302352",
+   "leverage": 3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "UMDD",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162699",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "UMDD",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-288097",
+   "leverage": 3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "UMDD",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257565",
+   "leverage": 3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "UMDD",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256478",
+   "leverage": 3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "UMDD",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005480",
+   "leverage": 3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "UMDD",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006367",
+   "leverage": 3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "UMDD",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006695",
+   "leverage": 3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "UMDD",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005586",
+   "leverage": 3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "UMDD",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220560",
+   "leverage": 3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "UMDD",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001048",
+   "leverage": 3,
+   "index": "S&P MidCap 400",
+   "agrees": true
+  },
+  {
+   "ticker": "UPRO",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332170",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "UPRO",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728170",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "UPRO",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302403",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "UPRO",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162683",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "UPRO",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-287951",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "UPRO",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257450",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "UPRO",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256537",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "UPRO",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005482",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "UPRO",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006370",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "UPRO",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006704",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "UPRO",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005600",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "UPRO",
+   "filed": "2025-04-07",
+   "accession": "0001683863-25-003319",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "UPRO",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220538",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "UPRO",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001031",
+   "leverage": 3,
+   "index": "S&P 500",
+   "agrees": true
+  },
+  {
+   "ticker": "URTY",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332178",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "URTY",
+   "filed": "2015-10-23",
+   "accession": "0001193125-15-351713",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "URTY",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-727999",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "URTY",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302336",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "URTY",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162658",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "URTY",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-287943",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "URTY",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257439",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "URTY",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256450",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "URTY",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005486",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "URTY",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006364",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "URTY",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006702",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "URTY",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005583",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "URTY",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220535",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "URTY",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001039",
+   "leverage": 3,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "UWM",
+   "filed": "2015-09-29",
+   "accession": "0001193125-15-332167",
+   "leverage": 2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "UWM",
+   "filed": "2016-10-03",
+   "accession": "0001193125-16-728168",
+   "leverage": 2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "UWM",
+   "filed": "2017-10-03",
+   "accession": "0001193125-17-302397",
+   "leverage": 2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "UWM",
+   "filed": "2018-05-14",
+   "accession": "0001193125-18-162575",
+   "leverage": null,
+   "index": null,
+   "agrees": null
+  },
+  {
+   "ticker": "UWM",
+   "filed": "2018-10-01",
+   "accession": "0001193125-18-288060",
+   "leverage": 2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "UWM",
+   "filed": "2019-09-27",
+   "accession": "0001193125-19-257488",
+   "leverage": 2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "UWM",
+   "filed": "2020-09-28",
+   "accession": "0001193125-20-256572",
+   "leverage": 2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "UWM",
+   "filed": "2021-09-28",
+   "accession": "0001683863-21-005493",
+   "leverage": 2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "UWM",
+   "filed": "2022-09-28",
+   "accession": "0001683863-22-006285",
+   "leverage": 2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "UWM",
+   "filed": "2023-09-28",
+   "accession": "0001683863-23-006625",
+   "leverage": 2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "UWM",
+   "filed": "2024-09-26",
+   "accession": "0001683863-24-005635",
+   "leverage": 2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "UWM",
+   "filed": "2025-09-26",
+   "accession": "0001193125-25-220509",
+   "leverage": 2,
+   "index": "Russell 2000",
+   "agrees": true
+  },
+  {
+   "ticker": "UWM",
+   "filed": "2026-09-28",
+   "accession": "0001174610-26-001041",
+   "leverage": 2,
+   "index": "Russell 2000",
+   "agrees": true
+  }
+ ],
+ "changes": [
+  {
+   "ticker": "SOXL",
+   "index": "ICE Semiconductor",
+   "leverage": 3,
+   "from": "2021-08-25",
+   "accession": "0001193125-21-195149"
+  },
+  {
+   "ticker": "SOXL",
+   "index": "NYSE Semiconductor",
+   "leverage": 3,
+   "from": "2023-11-03",
+   "accession": "0001193125-23-269546"
+  },
+  {
+   "ticker": "SOXS",
+   "index": "ICE Semiconductor",
+   "leverage": -3,
+   "from": "2021-08-25",
+   "accession": "0001193125-21-195149"
+  },
+  {
+   "ticker": "SOXS",
+   "index": "NYSE Semiconductor",
+   "leverage": -3,
+   "from": "2023-11-03",
+   "accession": "0001193125-23-269546"
+  }
+ ]
+}

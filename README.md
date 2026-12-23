@@ -4,7 +4,7 @@ Does the forced end-of-day trading of leveraged ETFs predict returns in the last
 
 A fund that promises a multiple of an index's daily return has to buy after an up day and sell after a down day, near the close, in an amount that can be calculated beforehand. This project tests whether that flow is worth anything, on free data, with the rules fixed before the results are seen. A clear "no" is a valid answer.
 
-**Status:** just started. There are no results yet.
+**Status:** the fund data is in place. Nothing has been tested against prices yet, so there are no results.
 
 Paper trading and historical simulation only. No real money is traded, and nothing here is a claim of alpha.
 
@@ -14,6 +14,7 @@ Until 22 December 2026 Praxis was a market-neutral S&P 500 factor portfolio with
 
 ## What is here now
 
+- **Fund data** ([`praxis/funds/`](praxis/funds/)): daily assets of 25 ProShares funds, quarterly SEC filings for six Direxion funds, and each fund's leverage and index with the dates they applied, checked against its prospectuses. Every value is stored with the time it became public; for daily assets from before the first saved copy, that time is an assumption. A corrected value never replaces the one known earlier. [`reports/fund_data.md`](reports/fund_data.md) has the checks.
 - **Pre-trade risk** ([`praxis/risk.py`](praxis/risk.py), [`bindings/`](bindings/)): every order is checked by [Fulcrum](https://github.com/panda-aditya/fulcrum)'s C++ risk engine, as a limit at the price that is then sent.
 - **Order handling** ([`praxis/live/`](praxis/live/)): intents are journalled before anything is sent, and order ids are deterministic, so a retry can't send an order twice.
 - **Evaluation** ([`praxis/evaluation/`](praxis/evaluation/)): the deflated Sharpe ratio, the probability of backtest overfitting, and an append-only, hash-chained registry of everything tried.
