@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -489,3 +490,62 @@ def test_every_planned_file_is_recorded() -> None:
     assert {t for s, t in files if s == "direxion"} == {
         "SPXL", "SPXS", "TNA", "TZA", "SOXL", "SOXS",
     }  # fmt: skip
+
+
+RECORDER = Path(__file__).resolve().parent.parent / "ops" / "recorder" / "src" / "files.ts"
+
+
+def test_the_recorder_copies_the_same_files() -> None:
+    lists = re.findall(r"(\w+): \[(.*?)\]", RECORDER.read_text(encoding="utf-8"), re.S)
+    copied = {(s, t) for s, body in lists for t in re.findall(r'"(\w+)"', body)}
+    assert copied == set(snapshots.every_file())
+
+
+def recorder_run(at: datetime, *rows: str) -> dict[str, object]:
+    file = {
+        "source": "proshares",
+        "ticker": "TQQQ",
+        "fetchedAt": at.strftime("%Y-%m-%dT%H:%M:%S.123Z"),
+        "lastModified": "2026-12-23T02:50:49.000Z",
+        "partial": True,
+        "text": history(*rows).decode() + "\n",
+    }
+    return {"files": [file], "problems": []}
+
+
+def test_a_recorder_run_joins_the_history_without_losing_older_rows(tmp_path: Path) -> None:
+    site = Site()
+    old = [row("12/21/2026", 10, 2, 20000), row("12/18/2026", 10, 1, 10000)]
+    site.put("TQQQ", history(*old), None)
+    snapshots.record(tmp_path, FILES[:1], site, now=lambda: NOW)
+
+    at = NOW + timedelta(hours=6)
+    run = recorder_run(at, row("12/22/2026", 10, 3, 30000), old[0])
+    assert snapshots.add_run(tmp_path, run) == 1
+    assert snapshots.add_run(tmp_path, run) == 0
+    got = snapshots.replay(tmp_path)
+    assert got.problems == []  # 18 December is only beyond the cut
+    assert [v.day.session.day for v in got.versions] == [18, 21, 22]
+    assert got.versions[-1].availability_source == "observed"
+    assert at <= got.versions[-1].seen_at <= at + SECOND
+    log = snapshots.read_log(tmp_path)
+    full = snapshots.latest(log, "proshares", "TQQQ", full=True)
+    assert full is not None
+    assert full.fetched_at == log[0].fetched_at
+
+    # A row missing from the middle of the cut file is still noticed.
+    gap = recorder_run(at + SECOND * 60, row("12/22/2026", 10, 3, 30000), old[1])
+    snapshots.add_run(tmp_path, gap)
+    assert "first 2026-12-21" in snapshots.replay(tmp_path).problems[0]
+
+
+def test_a_recorder_run_older_than_the_last_copy_is_refused(tmp_path: Path) -> None:
+    site = Site()
+    site.put("TQQQ", history(row("12/21/2026", 10, 2, 20000)), None)
+    snapshots.record(tmp_path, FILES[:1], site, now=lambda: NOW)
+    older = row("12/21/2026", 9, 1, 9000)
+    with pytest.raises(snapshots.SnapshotError, match="came after"):
+        snapshots.add_run(tmp_path, recorder_run(NOW - timedelta(hours=2), older))
+    # One that finished while the files were being fetched here is skipped.
+    assert snapshots.add_run(tmp_path, recorder_run(NOW - SECOND * 60, older)) == 0
+    assert len(snapshots.read_log(tmp_path)) == 1

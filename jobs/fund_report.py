@@ -75,7 +75,7 @@ def main() -> None:
     booking: list[tuple[float, float]] = []  # errors with the earlier and same-day shares
     for ticker in leverage.tickers(proshares.SOURCE):
         # NAV and shares are restated by splits, so take both from one file: the latest.
-        copy = snapshots.latest(log, proshares.SOURCE, ticker)
+        copy = snapshots.latest(log, proshares.SOURCE, ticker, full=True)
         assert copy is not None
         body = snapshots.body_of(args.root, copy)
         days = {
