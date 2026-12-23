@@ -1,7 +1,8 @@
+import Link from "next/link";
 import { data, WINDOW } from "@/lib/data";
 import { FlowCalculator, ResultPlot } from "@/components/Explore";
 import { FlowField, PowerField, YearField } from "@/components/Fields";
-import { BLOB, Footer, SectionHead, SiteHeader, Stat } from "@/components/Site";
+import { BLOB, Footer, SectionHead, SiteHeader, Stat, VersionSwitch } from "@/components/Site";
 import { bp, day, money, num } from "@/lib/format";
 
 const h1 = data.hypotheses[0].samples[0];
@@ -33,7 +34,7 @@ function Doc({ path, children }: { path: string; children: React.ReactNode }) {
 export default function Page() {
   return (
     <>
-      <SiteHeader />
+      <SiteHeader version="v2" />
       <main className="flex-1">
         <Hero />
         <div className="mx-auto flex max-w-[1100px] flex-col gap-24 border-t border-border px-[var(--pad)] pb-24 pt-14">
@@ -177,8 +178,9 @@ export default function Page() {
               <p>
                 <b>Before this.</b> Until 22 December 2026 Praxis was a market-neutral portfolio of S&amp;P 500 stocks.
                 Its backtest ended with a Sharpe ratio of {data.v1.sharpe.toFixed(2)} after costs, and a deflated Sharpe
-                ratio of {data.v1.deflated.toFixed(3)}, far below the 0.95 that would set it apart from luck. Its records
-                are in <Doc path="archive/v1/README.md">the archive</Doc>.
+                ratio of {data.v1.deflated.toFixed(3)}, far below the 0.95 that would set it apart from luck. See{" "}
+                <Link className="underline" prefetch={false} href="/v1/">its own page</Link>, or{" "}
+                <Doc path="archive/v1/README.md">the archive</Doc>.
               </p>
             </div>
           </section>
@@ -191,7 +193,8 @@ export default function Page() {
 
 function Hero() {
   return (
-    <section className="relative mx-auto w-full max-w-[1100px] px-[var(--pad)] pb-14 pt-20 sm:pt-28" aria-labelledby="headline">
+    <section className="relative mx-auto w-full max-w-[1100px] px-[var(--pad)] pb-14 pt-10 sm:pt-14" aria-labelledby="headline">
+      <VersionSwitch version="v2" />
       <p className="kick">
         <span>
           <span className="n">Praxis</span> · leveraged ETFs · a registered test

@@ -185,7 +185,8 @@ body {
   transition: color 0.3s, border-color 0.3s;
 }
 .pill:hover,
-.pill[aria-pressed="true"] {
+.pill[aria-pressed="true"],
+.pill[aria-current="page"] {
   color: var(--color-ink);
   border-color: var(--color-ink);
 }

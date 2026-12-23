@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { data, type Hypothesis } from "@/lib/data";
-import { FLOOR, flowShape, level, LOSS, PEAK, powerShape, yearShape } from "./shapes";
+import { FLOOR, flowShape, level, LOSS, STONE, PEAK, powerShape, yearShape } from "./shapes";
 
 const near = (a: ArrayLike<number>) => Array.from(a, (c) => +c.toFixed(2));
 
@@ -15,18 +15,28 @@ describe("level", () => {
 });
 
 describe("flowShape", () => {
-  const s = flowShape([
+  const flow = [
+    { symbol: "SPY", dates: [{ date: "2016-12-30", musd: 200 }, { date: "2017-12-29", musd: 100 }] },
     { symbol: "QQQ", dates: [{ date: "2016-12-30", musd: 100 }, { date: "2017-12-29", musd: 1000 }] },
-    { symbol: "SPY", dates: [{ date: "2016-12-30", musd: 200 }, { date: "2017-12-29", musd: 300 }] },
-  ]); // fmt: skip
-  it("puts the latest date at the front and lights the largest ETF", () => {
-    expect([s.cols, s.rows]).toEqual([5, 5]);
-    expect(s.read?.(0, 0)).toBe("QQQ · 30 December 2016 · $100 million for a 1% move");
-    expect(s.read?.(3, 4)).toBe("SPY · 29 December 2017 · $300 million for a 1% move");
-    expect(s.read?.(2, 0)).toBeNull(); // a gap
-    expect(s.mask![0]).toBeCloseTo(0.7);
-    expect(s.mask![3]).toBe(0);
-    expect(s.height[3 * s.cols]).toBeCloseTo(PEAK);
+  ]; // fmt: skip
+  const own = flowShape(flow);
+  const same = flowShape(flow, "same");
+  const at = (i: number, j: number) => j * own.cols + i;
+  it("puts the largest ETF at the back, in the accent, and the years across", () => {
+    expect([own.cols, own.rows]).toEqual([5, 5]);
+    expect(own.read?.(0, 0)).toBe("QQQ · 30 December 2016 · $100 million for a 1% move");
+    expect(own.read?.(3, 4)).toBe("SPY · 29 December 2017 · $100 million for a 1% move");
+    expect(own.read?.(2, 0)).toBeNull(); // a gap
+    expect([own.mask![at(0, 0)], own.mask![at(0, 3)]].map((m) => +m.toFixed(1))).toEqual([0.7, 0]);
+  });
+  it("measures each ETF against its own largest year, or all against the largest", () => {
+    expect(own.height[at(0, 3)]).toBeCloseTo(PEAK); // SPY's own largest
+    expect(own.height[at(3, 3)]).toBeCloseTo(PEAK / 2);
+    expect(same.height[at(3, 0)]).toBeCloseTo(PEAK); // QQQ's 1,000
+    expect(same.height[at(0, 3)]).toBeCloseTo(PEAK * 0.2);
+  });
+  it("says each row's latest dollars", () => {
+    expect(own.labels?.filter((l) => l.text.includes("$")).map((l) => l.text)).toEqual(["QQQ $1.00bn", "SPY $100m"]);
   });
 });
 
@@ -38,7 +48,7 @@ describe("yearShape", () => {
   const at = (i: number, j: number) => j * s.cols + i;
   it("tones a year by whether it went the predicted way, not by its sign", () => {
     expect(near(s.color!.slice(at(0, 3) * 3, at(0, 3) * 3 + 3))).toEqual(LOSS); // H1 fell in 2023
-    expect(s.color![at(0, 0) * 3]).toBe(-1); // H2 was predicted to fall, and did
+    expect(near(s.color!.slice(at(0, 0) * 3, at(0, 0) * 3 + 3))).toEqual(STONE); // H2 was predicted to fall, and did
     expect(near(s.color!.slice(at(3, 0) * 3, at(3, 0) * 3 + 3))).toEqual(LOSS);
   });
   it("lights only a holdout year that went the predicted way", () => {

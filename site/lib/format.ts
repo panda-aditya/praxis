@@ -1,4 +1,4 @@
-// Figures as the page prints them: signed basis points, dollars, dates in words.
+// Figures as the pages print them: signed basis points and percentages, dollars, dates in words.
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
   "September", "October", "November", "December"];
@@ -25,4 +25,23 @@ export function money(musd: number): string {
 export function day(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   return `${d} ${MONTHS[m - 1]} ${y}`;
+}
+
+/** 0.0123 -> "+1.23%" (signed unless `signed` is false); one that rounds to zero has no sign. */
+export function pct(x: number, digits = 2, signed = true): string {
+  const s = Math.abs(x * 100).toFixed(digits);
+  if (Number(s) === 0) return `${s}%`;
+  return `${signed ? (x > 0 ? "+" : "−") : ""}${s}%`;
+}
+
+/** 1234.5 -> "$1,235"; negative amounts use a minus sign. */
+export function usd(x: number, digits = 0): string {
+  const s = Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${x < 0 ? "−" : ""}$${s}`;
+}
+
+/** A factor's id as words: "gross_profitability" -> "Gross profitability". */
+export function factorName(id: string): string {
+  const s = id.replace(/_/g, " ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }

@@ -1,10 +1,11 @@
 // The browser check before publishing: serves the static export as Pages will, opens it in a headless
 // Chromium at desktop and phone widths, and checks that every section is there, the figures on the page
-// are the ones in data/site.json, the figures drew and answer to clicks, and nothing logged an error.
+// are the ones in the data files, the version switch leads to version 1 and back, the figures drew and answer to clicks, and nothing logged an error.
 //   npm run build && npm run smoke
 import { chromium } from "playwright";
 import { start } from "./serve.mjs";
 import data from "../data/site.json" with { type: "json" };
+import v1 from "../data/v1.json" with { type: "json" };
 
 const port = 4321;
 const server = await start(port);
@@ -13,6 +14,21 @@ const fail = (m) => {
   throw new Error(m);
 };
 const sections = ["flow", "result", "limits", "method", "tried"];
+const v1Sections = ["live", "changes", "backtest", "exposures", "factors", "orderbooks", "method"];
+async function figures(page, ids) {
+  for (const id of ids) {
+    const f = page.locator(`[data-testid="${id}"]`);
+    const canvas = await f.locator("canvas").count();
+    const flat = await f.locator('[aria-hidden="true"] table, [aria-hidden="true"] ul, [aria-hidden="true"] svg').count();
+    if (!canvas && !flat) fail(`${id}: neither the 3D field nor its flat version`);
+    if (!(await f.locator(".sr-only table").count())) fail(`${id}: no table for screen readers`);
+  }
+}
+/** The page fits the phone's width. */
+async function fits(page, viewport) {
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (viewport.width < 500 && wide > 1) fail(`${page.url()} is ${wide}px wider than a ${viewport.width}px screen`);
+}
 const signed = (x) => `${x < 0 ? "−" : "+"}${Math.abs(x).toFixed(2)}`;
 try {
   for (const viewport of [
@@ -64,23 +80,44 @@ try {
     // the 3D figures: each shows its pin field once three.js is drawing, or its flat version until then (and on
     // a browser without WebGL), and always carries its numbers in a table for screen readers
     await page.waitForTimeout(2500);
-    for (const id of ["flow-field", "year-field", "power-field"]) {
-      const f = page.locator(`[data-testid="${id}"]`);
-      const canvas = await f.locator("canvas").count();
-      const flat = await f.locator('[aria-hidden="true"] table, [aria-hidden="true"] ul, [aria-hidden="true"] svg').count();
-      if (!canvas && !flat) fail(`${id}: neither the 3D field nor its flat version`);
-      if (!(await f.locator(".sr-only table").count())) fail(`${id}: no table for screen readers`);
-    }
+    await figures(page, ["flow-field", "year-field", "power-field"]);
 
-    // the page fits the phone's width
-    const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    if (viewport.width < 500 && wide > 1) fail(`page is ${wide}px wider than a ${viewport.width}px screen`);
+    // the scale switch keeps the figure there
+    await page.locator('[data-testid="flow-field"]').scrollIntoViewIfNeeded();
+    const same = page.getByRole("button", { name: "All on the same scale" });
+    await same.click();
+    if ((await same.getAttribute("aria-pressed")) !== "true") fail("the scale switch does nothing");
+
+    await fits(page, viewport);
+
+    // version 1, reached through the switch, and back
+    await page.locator('[data-testid="versions"] a').nth(1).click();
+    await page.waitForURL("**/v1/");
+    await page.locator("section#live").waitFor();
+    for (const id of v1Sections) if (!(await page.locator(`section#${id}`).count())) fail(`v1: section #${id} missing`);
+    const old = await page.locator("main").innerText();
+    for (const w of [
+      v1.backtest.performance.deflated_sharpe.toFixed(3),
+      `${v1.trials.configurations} configurations tried`,
+      `$${Math.round(v1.live.cash).toLocaleString("en-US")}`,
+      `${v1.live.return < 0 ? "−" : "+"}${Math.abs(v1.live.return * 100).toFixed(2)}%`,
+    ])
+      if (!old.includes(w)) fail(`v1: "${w}" not on the page`);
+    const d = (await page.locator('[data-testid="backtest-chart"] path.line').getAttribute("d")) ?? "";
+    if ((d.match(/[ML]/g) ?? []).length !== v1.backtest.curve.length) fail("v1: the backtest chart is missing points");
+    await page.waitForTimeout(1500);
+    await figures(page, ["live-chart", "month-field", "factor-field"]);
+    await fits(page, viewport);
+    if ((await page.locator('[data-testid="versions"] a[aria-current="page"]').innerText()).indexOf("v1") < 0)
+      fail("the switch does not show v1 as the page open");
+    await page.locator('[data-testid="versions"] a').first().click();
+    await page.locator("section#flow").waitFor();
 
     if (errors.length) fail(`errors on the page:\n${errors.join("\n")}`);
     await page.close();
   }
   console.log(
-    `smoke: ${sections.length} sections, figures match data/site.json, ` +
+    `smoke: both versions, ${sections.length + v1Sections.length} sections, figures match the data files, ` +
       `calculator, estimates and 3D figures work, desktop and phone, no errors`,
   );
 } finally {

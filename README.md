@@ -20,7 +20,7 @@ Paper trading and historical simulation only. No real money is traded, and nothi
 
 ## Version 1
 
-Until 22 December 2026 Praxis was a market-neutral S&P 500 factor portfolio with order-book research. It ended with a net Sharpe ratio of 0.23, which can't be told apart from luck. Its results, records and known issues are in [`archive/v1/`](archive/v1/), and its full code is at the tag [`v1-factor-portfolio`](https://github.com/panda-aditya/praxis/tree/v1-factor-portfolio).
+Until 22 December 2026 Praxis was a market-neutral S&P 500 factor portfolio with order-book research. It ended with a net Sharpe ratio of 0.23, which can't be told apart from luck. It has [its own page](https://praxis.adityapanda.dev/v1/) on the site. Its results, records and known issues are in [`archive/v1/`](archive/v1/), and its full code is at the tag [`v1-factor-portfolio`](https://github.com/panda-aditya/praxis/tree/v1-factor-portfolio).
 
 ## What is here now
 
@@ -32,7 +32,7 @@ Until 22 December 2026 Praxis was a market-neutral S&P 500 factor portfolio with
 - **Market data** ([`praxis/market/`](praxis/market/)): minute bars, official closing auctions and measured spreads for nine ETFs, checked against a second source in [`reports/prices.md`](reports/prices.md) and [`reports/prices_holdout.md`](reports/prices_holdout.md). [`praxis/holdout.py`](praxis/holdout.py) refused any price from 2024 on until the one registered unlock.
 - **Prices** ([`praxis/ingest/`](praxis/ingest/), [`praxis/store/`](praxis/store/)): raw prices, splits and dividends from [Alpaca](https://alpaca.markets/), each row stored with the time it became available. NYSE sessions come from [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars).
 
-- **Report site** ([`site/`](site/)): a static page whose figures are read from the results files at build time.
+- **Report site** ([`site/`](site/)): one page for each version, with every figure read from the results files at build time.
 
 ## Development
 

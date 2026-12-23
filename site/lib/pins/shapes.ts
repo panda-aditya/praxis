@@ -6,7 +6,7 @@
  * the DOM, so they are cheap to test (shapes.test.ts).
  *
  * Every chart here reads the same way: a block's height is the size of a value, and its tone says which way it
- * went: the field's own greys for the predicted way, Fulcrum's muted blue-grey for the other way. No red or
+ * went: a light grey for the predicted way, Fulcrum's muted blue-grey for the other way. No red or
  * green. Each value is a block of pins with a gap around it, so it reads as one thing.
  */
 
@@ -71,6 +71,9 @@ export const FLOOR = 0.12;
 /** The tone of a value that went the other way: Fulcrum's ask colour, sRGB. */
 export const LOSS = [0.49, 0.58, 0.66];
 
+/** The tone of every other block: light enough that a short one still reads as a block. */
+export const STONE = [0.62, 0.64, 0.6];
+
 /** A value's height: its size against `max`, the largest size shown, which reaches PEAK. */
 export function level(v: number, max: number): number {
   const s = max > 0 ? Math.abs(v) / max : 0;
@@ -78,7 +81,7 @@ export function level(v: number, max: number): number {
 }
 
 /** A grid of blocks: `n` across and `m` deep, each `b` pins square with one empty pin between them. */
-class Blocks {
+export class Blocks {
   readonly cols: number;
   readonly rows: number;
   readonly height: Float32Array;
@@ -113,12 +116,12 @@ class Blocks {
         const id = (y * p + dj) * this.cols + x * p + di;
         this.height[id] = level(v, max);
         this.mask[id] = mask;
-        if (v < 0) this.color.set(LOSS, id * 3);
+        this.color.set(v < 0 ? LOSS : STONE, id * 3);
       }
   }
   /** what every shape built on blocks hands the engine */
-  shape(): Pick<PinShape, "cols" | "rows" | "height" | "mask" | "color"> {
-    return { cols: this.cols, rows: this.rows, height: this.height, mask: this.mask, color: this.color };
+  shape(): Pick<PinShape, "cols" | "rows" | "height" | "mask" | "color" | "solid"> {
+    return { solid: true, cols: this.cols, rows: this.rows, height: this.height, mask: this.mask, color: this.color };
   }
 }
 
@@ -126,33 +129,47 @@ const VIEW: PinView = { azimuth: -0.38, elevation: 0.62, turn: 0.9, height: PEAK
 
 /* ---------- how much the funds must trade ---------- */
 
+/** Own: each ETF against its own largest year. Same: every ETF in dollars against the largest of all. */
+export type FlowScale = "own" | "same";
+/** Millions of dollars for a label: 2494.7 -> "$2.49bn", 4.9 -> "$4.9m". */
+const short = (musd: number) => money(musd).replace(" billion", "bn").replace(" million", "m");
+
 /**
- * One block per traded ETF and year-end, for a 1% move of its index: the ETFs across, the latest date at the
- * front. The ETF with the most forced trading is in the accent.
+ * One block per traded ETF and year-end, for a 1% move of its index: the years across, one ETF a row, the largest
+ * at the back so it hides nothing. The ETF with the most forced trading is in the accent, and each row says its
+ * latest amount, because on its own scale a row's height says nothing about dollars.
  */
-export function flowShape(flow: FlowYears[], narrow = false): PinShape {
-  const dates = flow[0].dates.map((d) => d.date);
-  const g = new Blocks(flow.length, dates.length, 2);
-  const max = Math.max(...flow.flatMap((f) => f.dates.map((d) => d.musd)), 1e-9);
-  const most = flow.reduce((a, b) => (b.dates.at(-1)!.musd > a.dates.at(-1)!.musd ? b : a), flow[0]);
-  flow.forEach((f, x) => f.dates.forEach((d, y) => g.fill(x, y, d.musd, max, f === most ? 0.7 : 0)));
-  const labels: PinLabel[] = flow.map((f, x) => ({
-    text: f.symbol, i: g.mid(x), j: g.rows + 0.6, y: 0.05, accent: f === most, minor: f !== most,
-  })); // fmt: skip
-  dates.forEach((d, y) => {
-    if (y === 0 || y === dates.length - 1 || (!narrow && y % 2 === 0))
-      labels.push({ text: d.slice(0, 4), i: -1.8, j: g.mid(y), y: 0.05, minor: true });
+export function flowShape(flow: FlowYears[], scale: FlowScale = "own", narrow = false): PinShape {
+  const last = (f: FlowYears) => f.dates[f.dates.length - 1].musd;
+  const etfs = [...flow].sort((a, b) => last(b) - last(a));
+  const dates = etfs[0].dates.map((d) => d.date);
+  const g = new Blocks(dates.length, etfs.length, 2);
+  const largest = (f: FlowYears) => Math.max(...f.dates.map((d) => d.musd), 1e-9);
+  const most = largest(etfs.reduce((a, b) => (largest(b) > largest(a) ? b : a)));
+  etfs.forEach((f, y) =>
+    f.dates.forEach((d, x) => g.fill(x, y, d.musd, scale === "own" ? largest(f) : most, y === 0 ? 0.7 : 0)),
+  );
+  const labels: PinLabel[] = [];
+  dates.forEach((d, x) => {
+    if (x === 0 || x === dates.length - 1 || (!narrow && x % 2 === 0))
+      labels.push({ text: d.slice(0, 4), i: g.mid(x), j: g.rows + 0.6, y: 0.05, minor: true });
   });
+  etfs.forEach((f, y) =>
+    labels.push({
+      text: narrow ? f.symbol : `${f.symbol} ${short(last(f))}`,
+      i: g.cols + (narrow ? 3.2 : 3.6), j: g.mid(y), y: 0.05, accent: y === 0, minor: y > 0,
+    }),
+  ); // fmt: skip
   return {
     ...g.shape(),
     labels,
     light: 2.2,
-    view: { ...VIEW, fit: narrow ? 1.35 : 1.1 },
+    view: { ...VIEW, azimuth: -0.25, elevation: 0.74, fit: narrow ? 1.4 : 1.2, panX: 1.2 },
     read: (i, j) => {
       const b = g.at(i, j);
       if (!b) return null;
-      const d = flow[b.x].dates[b.y];
-      return `${flow[b.x].symbol} · ${day(d.date)} · ${money(d.musd)} for a 1% move`;
+      const d = etfs[b.y].dates[b.x];
+      return `${etfs[b.y].symbol} · ${day(d.date)} · ${money(d.musd)} for a 1% move`;
     },
   };
 }
@@ -181,13 +198,13 @@ export function yearShape(hypotheses: Hypothesis[], narrow = false): PinShape {
     .filter((_, x) => !narrow || x === 0 || x === ys.length - 1 || ys[x].year === "2020");
   if (!narrow)
     hypotheses.forEach((h, k) =>
-      labels.push({ text: WINDOW[h.name], i: g.cols + 4.6, j: g.mid(row(k)), y: 0.05, minor: true }),
+      labels.push({ text: WINDOW[h.name], i: g.cols + 4.2, j: g.mid(row(k)), y: 0.05, minor: true }),
     );
   return {
     ...g.shape(),
     labels,
     light: 2.2,
-    view: { ...VIEW, azimuth: -0.3, elevation: 0.55, fit: narrow ? 1.3 : 1.15 },
+    view: { ...VIEW, azimuth: -0.3, elevation: 0.55, fit: narrow ? 1.3 : 1.25, panX: narrow ? 0 : 1.4 },
     read: (i, j) => {
       const b = g.at(i, j);
       if (!b) return null;

@@ -1,4 +1,4 @@
-import { bindings, defineConfig, triggers } from "cf/config";
+import { bindings, defineConfig } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 export default defineConfig({
@@ -7,15 +7,16 @@ export default defineConfig({
 		compatibilityDate: "2026-12-23",
 		entrypoint,
 		observability: { enabled: true, traces: { enabled: true } },
-		// No public address: the Worker only runs on its schedule, and its copies are private.
+		// No public address: it could only run on a schedule, and its copies are private.
 		workersDev: false,
 		previewUrls: false,
 		env: {
 			COPIES: bindings.kv(),
 		},
-		// 12:00 UTC (17:30 IST) is after both issuers have published and before New York opens.
-		// 16:00 UTC (21:30 IST) runs again only if the first copy was incomplete or out of date,
-		// and is still before the 15:30 New York decision time.
-		triggers: [triggers.scheduled({ schedule: "0 12,16 * * MON-SAT" })],
+		// Off since 23 December 2026, when the study ended. While it ran, the schedule was
+		// "0 12,16 * * MON-SAT": 12:00 UTC (17:30 IST) is after both issuers have published and
+		// before New York opens, and 16:00 UTC (21:30 IST) retried an incomplete first copy.
+		// An empty list here does not remove a schedule already set: that was cleared through the API.
+		triggers: [],
 	},
 });

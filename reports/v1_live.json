@@ -1,0 +1,117 @@
+{
+ "as_of": "2026-12-22",
+ "base_equity": 100000.0,
+ "changes": [
+  {
+   "change": "Live paper trading starts: an equal-weight composite of eight factors (momentum, short-term reversal, earnings yield, book-to-price, gross profitability, accruals, leverage, low volatility), optimised into a dollar-, beta- and sector-neutral book, rebalanced monthly. The first book was built at the 14 December open rather than waiting for the month end.",
+   "date": "2026-12-14"
+  }
+ ],
+ "ended": "2026-12-22",
+ "equity": [
+  {
+   "equity": 100000.0,
+   "session": "2026-12-11"
+  },
+  {
+   "equity": 99987.86,
+   "session": "2026-12-14"
+  },
+  {
+   "equity": 100213.78,
+   "session": "2026-12-15"
+  },
+  {
+   "equity": 100248.16,
+   "session": "2026-12-16"
+  },
+  {
+   "equity": 99793.61,
+   "session": "2026-12-17"
+  },
+  {
+   "equity": 99113.81,
+   "session": "2026-12-18"
+  },
+  {
+   "equity": 99051.45,
+   "session": "2026-12-21"
+  },
+  {
+   "equity": 99157.16,
+   "session": "2026-12-22"
+  }
+ ],
+ "missing_equity": [],
+ "paper": true,
+ "return": -0.0084284,
+ "sessions": [
+  {
+   "accepted": false,
+   "approved": 88,
+   "filled_symbols": 14,
+   "orders": 88,
+   "reconciled": true,
+   "sent": 88,
+   "skipped": 0,
+   "trade_session": "2026-12-14",
+   "unexplained": 0
+  },
+  {
+   "accepted": false,
+   "approved": 86,
+   "filled_symbols": 16,
+   "orders": 86,
+   "reconciled": true,
+   "sent": 86,
+   "skipped": 0,
+   "trade_session": "2026-12-15",
+   "unexplained": 0
+  },
+  {
+   "accepted": false,
+   "approved": 81,
+   "filled_symbols": 80,
+   "orders": 81,
+   "reconciled": true,
+   "sent": 81,
+   "skipped": 0,
+   "trade_session": "2026-12-16",
+   "unexplained": 0
+  },
+  {
+   "accepted": false,
+   "approved": 1,
+   "filled_symbols": 1,
+   "orders": 1,
+   "reconciled": true,
+   "sent": 1,
+   "skipped": 0,
+   "trade_session": "2026-12-17",
+   "unexplained": 0
+  },
+  {
+   "accepted": false,
+   "approved": 0,
+   "filled_symbols": 0,
+   "orders": 0,
+   "reconciled": true,
+   "sent": 0,
+   "skipped": 0,
+   "trade_session": "2026-12-18",
+   "unexplained": 0
+  },
+  {
+   "accepted": false,
+   "approved": 0,
+   "filled_symbols": 0,
+   "orders": 0,
+   "reconciled": true,
+   "sent": 0,
+   "skipped": 0,
+   "trade_session": "2026-12-21",
+   "unexplained": 0
+  }
+ ],
+ "start": "2026-12-14"
+}

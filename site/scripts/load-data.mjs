@@ -2,6 +2,7 @@
 // repository commits: the signal test, the holdout, the power check, the measured costs, the fund data and
 // the trial registry. Nothing is estimated here. The only arithmetic is a change of units: a year's
 // coefficient is put in basis points with the same factor its period's own estimate uses.
+// Version 1's page has its own figures: scripts/load-v1.mjs, run at the end.
 //   node scripts/load-data.mjs
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -101,3 +102,4 @@ const data = {
 mkdirSync(path.join(site, "data"), { recursive: true });
 writeFileSync(path.join(site, "data", "site.json"), JSON.stringify(data, null, 1) + "\n");
 console.log(`data/site.json: ${hypotheses.length} hypotheses, ${data.flow.funds.length} funds, ${rows.length} registry rows`);
+await import("./load-v1.mjs");

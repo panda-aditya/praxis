@@ -2,21 +2,43 @@
  * components/Site.tsx
  *
  * The pieces shared with adityapanda.dev: the mark, the header whose mark and name lead home, with
- * "/ Praxis" saying where you are, the section pills and the code; numbered section headings; the footer.
+ * "/ Praxis" saying where you are, the section pills and the code; the switch
+ * between the two versions; numbered section headings; the footer.
  */
+
+import Link from "next/link";
 
 export const SITE_URL = "https://adityapanda.dev";
 export const REPO_URL = "https://github.com/panda-aditya/praxis";
 export const BLOB = `${REPO_URL}/blob/main`;
 export const FULCRUM_URL = "https://fulcrum.adityapanda.dev/";
 
-export const SECTIONS = [
-  ["flow", "Forced trade"],
-  ["result", "Result"],
-  ["limits", "Limits"],
-  ["method", "Method"],
-  ["tried", "Registry"],
+/** The two studies, newest first: what each is called and where its page is. */
+export const VERSIONS = [
+  { id: "v2", path: "/", name: "Leveraged ETFs", note: "current" },
+  { id: "v1", path: "/v1/", name: "Factor portfolio", note: "ended" },
 ] as const;
+export type Version = (typeof VERSIONS)[number]["id"];
+
+/** Each page's sections, for the header. */
+const SECTIONS: Record<Version, [string, string][]> = {
+  v2: [["flow", "Forced trade"], ["result", "Result"], ["limits", "Limits"], ["method", "Method"], ["tried", "Registry"]],
+  v1: [["live", "Live"], ["backtest", "Backtest"], ["exposures", "Exposures"], ["factors", "Factors"], ["orderbooks", "Order books"], ["method", "Method"]],
+}; // fmt: skip
+
+/** The choice of which study to view, at the top of both pages. */
+export function VersionSwitch({ version }: { version: Version }) {
+  return (
+    <nav aria-label="Version" className="mb-10 flex flex-wrap items-center gap-2" data-testid="versions">
+      {VERSIONS.map((v) => (
+        <Link key={v.id} href={v.path} prefetch={false} className="pill min-h-11 gap-2 px-4" aria-current={v.id === version ? "page" : undefined}>
+          <b className="font-medium">{v.id}</b> {v.name}
+          <span className="opacity-60">{v.note}</span>
+        </Link>
+      ))}
+    </nav>
+  );
+}
 
 export function Mark() {
   return (
@@ -28,7 +50,7 @@ export function Mark() {
   );
 }
 
-export function SiteHeader() {
+export function SiteHeader({ version }: { version: Version }) {
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-canvas/85 backdrop-blur-md">
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-[var(--pad)] py-3">
@@ -40,7 +62,7 @@ export function SiteHeader() {
           <span className="font-data text-xs uppercase tracking-[0.08em] text-muted">/ Praxis</span>
         </div>
         <nav aria-label="Sections" className="order-3 flex w-full gap-1.5 overflow-x-auto lg:order-none lg:w-auto">
-          {SECTIONS.map(([id, label]) => (
+          {SECTIONS[version].map(([id, label]) => (
             <a key={id} href={`#${id}`} className="pill shrink-0">
               {label}
             </a>

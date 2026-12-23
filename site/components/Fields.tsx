@@ -8,10 +8,10 @@
 
 "use client";
 
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import PinChart from "./PinChart";
 import { type FlowYears, type Hypothesis, type Power, WINDOW } from "@/lib/data";
-import { flowShape, powerShape, yearShape } from "@/lib/pins/shapes";
+import { type FlowScale, flowShape, powerShape, yearShape } from "@/lib/pins/shapes";
 import { useNarrow } from "@/lib/pins/support";
 import { num } from "@/lib/format";
 
@@ -40,16 +40,30 @@ function Field({
   );
 }
 
+const SCALES: Record<FlowScale, [string, string]> = {
+  own: ["Each on its own scale", "Each row is one ETF, each block a year's end · height compares an ETF with its own largest year · the dollars at the right are the latest, for a 1% move"],
+  same: ["All on the same scale", "Each row is one ETF, each block a year's end · height is dollars, the same for every row · QQQ is so much larger that the others almost vanish"],
+}; // fmt: skip
+
 export function FlowField({ flow }: { flow: FlowYears[] }) {
   const narrow = useNarrow();
-  const shape = useMemo(() => flowShape(flow, narrow), [flow, narrow]);
+  const [scale, setScale] = useState<FlowScale>("own");
+  const shape = useMemo(() => flowShape(flow, scale, narrow), [flow, scale, narrow]);
   return (
+    <>
+    <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Scale of the chart">
+      {(Object.keys(SCALES) as FlowScale[]).map((s) => (
+        <button key={s} type="button" className="pill min-h-11" aria-pressed={s === scale} onClick={() => setScale(s)}>
+          {SCALES[s][0]}
+        </button>
+      ))}
+    </div>
     <Field
       id="flow-field"
-      legend="Each block is one ETF at one year's end · height is the forced trading for a 1% move · latest at the front"
+      legend={narrow ? SCALES[scale][1].replace(/ · the dollars at the right.*/, "") : SCALES[scale][1]}
       name="Forced trading, by year"
       shape={shape}
-      heights={["340px", "460px"]}
+      heights={["320px", "440px"]}
       table={(sr) => (
         <table className={sr ? undefined : "tbl min-w-[520px] text-[12px]"}>
           <caption className="sr-only">Forced trading for a 1% move of the index, in millions of dollars</caption>
@@ -70,6 +84,7 @@ export function FlowField({ flow }: { flow: FlowYears[] }) {
         </table>
       )}
     />
+    </>
   );
 }
 

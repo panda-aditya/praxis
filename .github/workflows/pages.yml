@@ -16,7 +16,7 @@ on:
       - "reports/**"
       - "registry/**"
       - "docs/**"
-      - "archive/v1/reports/portfolio.json"
+      - "archive/v1/**"
       - ".github/workflows/pages.yml"
   pull_request:
     paths: *paths
