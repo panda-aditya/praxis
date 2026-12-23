@@ -21,7 +21,7 @@ import { useFinePointer, useReducedMotion, useWebGL } from "@/lib/pins/support";
 
 interface PinChartProps {
   shape: PinShape | null;
-  /** the readout's title, e.g. "Value distribution" */
+  /** the readout's title, e.g. "Forced trading, by year" */
   name: string;
   /** CSS height of the 3D view */
   height: string;

@@ -1,320 +1,184 @@
-import { data, type MarketMakingTotal, type OrderBook } from "@/lib/data";
-import Chart from "@/components/Chart";
-import { FactorField, LiveField, MonthField } from "@/components/Fields";
-import { years } from "@/lib/pins/shapes";
-import { Footer, SectionHead, SiteHeader, Stat, BLOB } from "@/components/Site";
-import { day, factorName, num, pct, usd } from "@/lib/format";
+import { data, WINDOW } from "@/lib/data";
+import { FlowCalculator, ResultPlot } from "@/components/Explore";
+import { FlowField, PowerField, YearField } from "@/components/Fields";
+import { BLOB, Footer, SectionHead, SiteHeader, Stat } from "@/components/Site";
+import { bp, day, money, num } from "@/lib/format";
 
-const live = data.live;
-const bt = data.backtest;
-const perf = bt.performance;
+const h1 = data.hypotheses[0].samples[0];
+const TRADED = ["QQQ", "SPY", "IWM", "DIA"];
+const main = data.costs.filter((c) => TRADED.includes(c.symbol));
+const lastCosts = main.map((c) => c.years[c.years.length - 1]);
+const costRange = [Math.min(...lastCosts.map((c) => c.bp)), Math.max(...lastCosts.map((c) => c.bp))];
+const qqq = data.flow.byYear[0].dates;
+const found = (name: string, effect: number) =>
+  `${Math.round(100 * data.power.find((p) => p.name === name)!.effects.find((e) => e.effect === effect)!.passes)}%`;
 
-// The year that made the most, and what all the others made together: the backtest's story in two numbers.
-const allYears = years(bt.monthly);
-const bestYear = allYears.reduce((a, b) => (b.ret > a.ret ? b : a), allYears[0]);
-const restOfYears = allYears.filter((y) => y !== bestYear).reduce((g, y) => g * (1 + y.ret), 1) - 1;
+const FIRST = ["signal H1", "signal H2-open", "signal H2-close"];
+function entry(name: string): string {
+  if (FIRST.includes(name)) return `Signal test: ${WINDOW[name.slice(7) as keyof typeof WINDOW].toLowerCase()}`;
+  if (name.startsWith("holdout H")) return `Holdout: ${WINDOW[name.slice(8) as keyof typeof WINDOW].toLowerCase()}`;
+  if (name === "holdout-unlock") return "Holdout unlocked";
+  if (name === "holdout-unlock-amended") return "Price check amended, before any holdout result";
+  return "Description only: 15:00 to 15:30";
+}
 
-const significant = data.factors.filter((f) => Math.abs(f.t) >= 2).map((f) => f.factor);
+function Doc({ path, children }: { path: string; children: React.ReactNode }) {
+  return (
+    <a className="underline" href={`${BLOB}/${path}`} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  );
+}
 
 export default function Page() {
-  const liveDays = live.equity.length;
-  const sessions = live.sessions;
-  const ret = live.return;
   return (
     <>
       <SiteHeader />
       <main className="flex-1">
-        <Hero ret={ret} />
+        <Hero />
         <div className="mx-auto flex max-w-[1100px] flex-col gap-24 border-t border-border px-[var(--pad)] pb-24 pt-14">
-          <section id="live" aria-labelledby="live-h">
-            <div id="live-h">
-              <SectionHead n="01" title="Live record">
-                Paper trading on an Alpaca paper account, from {live.start ? day(live.start) : "its first session"}.
-                The record is never reset: every session stays in it, including any the job missed or could not
-                reconcile. Equity is the account&apos;s own figure at each close.
+          <section id="flow" aria-labelledby="flow-h">
+            <div id="flow-h">
+              <SectionHead n="01" title="The forced trade">
+                A fund that promises three times an index&apos;s daily return has to reset its holdings every day. After
+                an up day it must buy, after a down day it must sell, and the amount follows from a formula. The funds
+                that bet against the index trade the same way round, so nothing cancels out.
               </SectionHead>
             </div>
-            <div className="mt-8 grid grid-cols-2 gap-6 sm:grid-cols-4">
-              <Stat value={ret === null ? "—" : pct(ret)} label="Since the start" />
-              <Stat
-                value={liveDays ? usd(live.equity[liveDays - 1].equity) : "—"}
-                label={live.as_of ? `Equity, ${day(live.as_of)}` : "Equity"}
-              />
-              <Stat
-                value={String(sessions.filter((s) => s.sent > 0 || s.filled_symbols > 0).length)}
-                label="Sessions traded"
-              />
-              <Stat value={String(sessions.filter((s) => s.reconciled).length)} label="Reconciled clean" />
+            <div className="mt-10">
+              <FlowCalculator funds={data.flow.funds} />
             </div>
-            {live.missing_equity.length > 0 && (
-              <p className="mt-6 text-sm text-muted" data-testid="missing-equity">
-                The broker returned no equity for {live.missing_equity.length} session
-                {live.missing_equity.length === 1 ? "" : "s"} ({live.missing_equity.map(day).join(", ")}): the line
-                skips {live.missing_equity.length === 1 ? "it" : "them"} rather than fill in a value.
-              </p>
-            )}
-            <div className="mt-10" data-testid="live-chart" data-points={liveDays}>
-              {liveDays >= 2 ? (
-                <LiveField points={live.equity} base={live.base_equity ?? live.equity[0].equity} />
-              ) : (
-                <p className="card px-5 py-8 text-muted">
-                  The first session&apos;s orders went in for the {live.start ? day(live.start) : "next"} open. Its
-                  fills are reconciled by the next evening&apos;s run, and the line starts here then.
-                </p>
-              )}
-            </div>
-            <div className="mt-10 overflow-x-auto">
-            <table className="tbl min-w-[480px]">
-              <caption className="sr-only">Each trading session</caption>
-              <thead>
-                <tr>
-                  <th>Session</th>
-                  <th className="n">Orders</th>
-                  <th className="n">Sent</th>
-                  <th className="n">Skipped</th>
-                  <th className="n">Filled</th>
-                  <th>Reconciled</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...sessions].reverse().map((s) => (
-                  <tr key={s.trade_session}>
-                    <td>{day(s.trade_session)}</td>
-                    <td className="n">{s.orders}</td>
-                    <td className="n">{s.sent}</td>
-                    <td className="n">{s.skipped}</td>
-                    <td className="n">{s.reconciled || s.unexplained ? s.filled_symbols : "—"}</td>
-                    <td>
-                      {s.reconciled
-                        ? "clean"
-                        : s.accepted
-                          ? `${s.unexplained} differences, explained`
-                          : s.unexplained
-                            ? `${s.unexplained} differences`
-                            : "after the next close"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            </div>
+            <p className="prose-mute mt-6 max-w-[66ch] text-sm">
+              ProShares funds, at their sizes on {day(data.flow.session)}. The formula is assets × (L² − L) × the
+              index&apos;s move, where L is the fund&apos;s multiple. It leaves out money investors add or withdraw that day.
+            </p>
+            <h3 className="mt-14 text-lg">It has grown fast, in one place</h3>
+            <p className="prose-mute mb-6 mt-2 max-w-[66ch] text-sm">
+              For a 1% move of the Nasdaq-100, forced trading went from {money(qqq[0].musd)} at the end of{" "}
+              {qqq[0].date.slice(0, 4)} to {money(qqq[qqq.length - 1].musd)}.
+            </p>
+            <FlowField flow={data.flow.byYear} />
           </section>
 
-          <section id="changes" aria-labelledby="changes-h">
-            <div id="changes-h">
-              <SectionHead n="02" title="Model changes">
-                Every change to what is traded, dated. A later model never replaces the record of an earlier one.
+          <section id="result" aria-labelledby="result-h">
+            <div id="result-h">
+              <SectionHead n="02" title="The result">
+                If these orders move prices, a trade in the day&apos;s direction should earn more on days when the forced
+                trading is unusually large for the market it hits. The effect below is that extra return, in basis points
+                (hundredths of a percent), when forced trading is one standard deviation above usual.
               </SectionHead>
             </div>
-            <ol className="mt-8 flex flex-col gap-6">
-              {live.changes.map((c) => (
-                <li key={c.date} className="grid gap-2 sm:grid-cols-[180px_1fr]">
-                  <span className="font-data text-sm text-muted">{day(c.date)}</span>
-                  <span className="prose">{c.change}</span>
-                </li>
-              ))}
-            </ol>
+            <div className="mt-10">
+              <ResultPlot hypotheses={data.hypotheses} />
+            </div>
+            <p className="mt-8 max-w-[66ch]">
+              None of the three passed on 2017–2023, so no trading strategy was built. The holdout, prices kept locked
+              until everything was final, was opened once and doesn&apos;t settle it either. The last half hour&apos;s
+              estimate changed sign, from {bp(h1.development.effect)} to {bp(h1.holdout.effect)}, with zero well inside both
+              intervals. After the close, the estimates point the wrong way in both periods: the day&apos;s move tended to
+              carry on, not reverse. Trading on that now would mean choosing the rule after seeing the answer.
+            </p>
+            <h3 className="mt-14 text-lg">No steady pattern across years</h3>
+            <p className="prose-mute mb-6 mt-2 max-w-[66ch] text-sm">
+              A pass needed at least 5 of the 7 years to 2023 to go the predicted way.{" "}
+              {data.hypotheses.map((h) => `${WINDOW[h.name]}: ${h.yearsAgreeing}`).join(". ")}.
+            </p>
+            <YearField hypotheses={data.hypotheses} />
           </section>
 
-          <section id="backtest" aria-labelledby="backtest-h">
-            <div id="backtest-h">
-              <SectionHead n="03" title="Backtest">
-                The same strategy simulated from {day(perf.start)} to {day(perf.end)}, net of trading costs and
-                borrow, on point-in-time membership, prices and filings. It is a simulation, shown apart from the live
-                record, and its Sharpe ratio is deflated for the {data.trials.configurations} configurations tried.
+          <section id="limits" aria-labelledby="limits-h">
+            <div id="limits-h">
+              <SectionHead n="03" title="What it can't rule out">
+                Before reading any result, effects of a known size were hidden in the real days a thousand times, to see
+                how often the test would find them.
               </SectionHead>
             </div>
-            <div className="mt-8 grid grid-cols-2 gap-6 sm:grid-cols-4">
-              <Stat value={num(perf.sharpe)} label="Sharpe, net" />
-              <Stat value={perf.deflated_sharpe.toFixed(3)} label="Deflated Sharpe" />
-              <Stat value={pct(perf.annual_return)} label="A year" />
-              <Stat value={pct(perf.max_drawdown)} label="Worst drawdown" />
+            <div className="mt-10">
+              <PowerField power={data.power} />
             </div>
-            <div className="mt-10" data-testid="backtest-chart">
-              <Chart
-                points={bt.curve.map((p) => ({ session: p.session, value: p.equity }))}
-                base={bt.capital ?? bt.curve[0].equity}
-                label="Backtest equity, net of costs"
-              />
+            <p className="mt-8 max-w-[66ch]">
+              An effect of 2 bp would have passed only {found("H1", 2)} of the time in the last half hour, and{" "}
+              {found("H2-open", 2)} and {found("H2-close", 2)} after the close. So the honest reading is{" "}
+              <b className="font-medium">inconclusive at about 2 bp</b>, not proof that there is no effect.
+            </p>
+            <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-3">
+              <Stat value={`${num(h1.development.high)} bp`} label="Top of the interval, last half hour, 2017–2023" />
+              <Stat value={`${num(h1.holdout.high)} bp`} label="Top of the interval, last half hour, holdout" />
+              <Stat value={`${costRange[0].toFixed(2)}–${costRange[1].toFixed(2)} bp`} label="Cost of buying and selling once, 2023" />
             </div>
-            <div className="mt-14" data-testid="month-field">
-              <p className="prose mb-6 max-w-[68ch]">
-                Month by month, the result is mostly one year: {bestYear.year} made {pct(bestYear.ret)}, and the other{" "}
-                {allYears.length - 1} years together made {pct(restOfYears)}.
-              </p>
-              <MonthField monthly={bt.monthly} />
-            </div>
-            <div className="mt-10 grid gap-10 md:grid-cols-2">
-              <table className="tbl">
-                <caption className="sr-only">Backtest figures</caption>
-                <tbody>
-                  <tr><td>Total return</td><td className="n">{pct(perf.total_return)}</td></tr>
-                  <tr><td>Annual volatility</td><td className="n">{pct(perf.annual_vol, 2, false)}</td></tr>
-                  <tr><td>Annual turnover</td><td className="n">{perf.annual_turnover.toFixed(1)}×</td></tr>
-                  <tr><td>Trading costs</td><td className="n">{usd(perf.trading_costs)}</td></tr>
-                  <tr><td>Borrow costs</td><td className="n">{usd(perf.borrow_costs)}</td></tr>
-                  <tr><td>Configurations tried</td><td className="n">{perf.trials}</td></tr>
-                  <tr className="hi"><td>Deflated Sharpe</td><td className="n">{perf.deflated_sharpe.toFixed(3)}</td></tr>
-                </tbody>
-              </table>
-              <div>
-                <table className="tbl">
-                  <caption className="sr-only">By period</caption>
-                  <thead>
-                    <tr><th>Period</th><th className="n">A year</th><th className="n">Sharpe</th></tr>
-                  </thead>
-                  <tbody>
-                    {bt.windows.map((w) => (
-                      <tr key={w.start}>
-                        <td>{w.start.slice(0, 4)}–{w.end.slice(0, 4)}</td>
-                        <td className="n">{pct(w.annual_return)}</td>
-                        <td className="n">{num(w.sharpe)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <p className="prose-mute mt-6 text-sm">
-                  A deflated Sharpe ratio is the probability that the true Sharpe ratio beats the best one luck alone
-                  would give across every configuration tried. Below 0.95, the result is not distinguishable from
-                  luck, and this one is not.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          <section id="exposures" aria-labelledby="exposures-h">
-            <div id="exposures-h">
-              <SectionHead n="04" title="Exposures, turnover and costs">
-                Where the backtest&apos;s return came from, the book at its last rebalance, and what trading cost each
-                year.
-              </SectionHead>
-            </div>
-            <div className="mt-8 grid gap-10 md:grid-cols-2">
-              <table className="tbl">
-                <caption className="caption-bottom pt-3 text-left text-xs text-muted">
-                  Hypothetical: the target weights&apos; close-to-close returns, before costs and without missed fills,
-                  so the total differs from the net return.
-                </caption>
-                <thead>
-                  <tr><th>Return by source (target weights)</th><th className="n">{bt.attribution.periods} months</th></tr>
-                </thead>
-                <tbody>
-                  <tr><td>Market</td><td className="n">{pct(bt.attribution.market)}</td></tr>
-                  {Object.entries(bt.attribution.factors).map(([f, v]) => (
-                    <tr key={f}><td>{factorName(f)}</td><td className="n">{pct(v)}</td></tr>
-                  ))}
-                  <tr><td>Stock-specific</td><td className="n">{pct(bt.attribution.specific)}</td></tr>
-                  <tr className="hi"><td>Total</td><td className="n">{pct(bt.attribution.total)}</td></tr>
-                </tbody>
-              </table>
-              {bt.exposures && (
-                <div>
-                  <p className="font-data text-xs uppercase tracking-[0.08em] text-muted">
-                    Last rebalance, {day(bt.exposures.session)} · {bt.exposures.names} names
-                  </p>
-                  <div className="mt-4 grid grid-cols-3 gap-4">
-                    <Stat value={bt.exposures.gross.toFixed(2)} label="Gross" />
-                    <Stat value={num(bt.exposures.net, 3)} label="Net" />
-                    <Stat value={num(bt.exposures.beta, 3)} label="Beta" />
-                  </div>
-                  <table className="tbl mt-8">
-                    <caption className="sr-only">Turnover and costs by year</caption>
-                    <thead>
-                      <tr><th>Year</th><th className="n">Turnover</th><th className="n">Costs</th></tr>
-                    </thead>
-                    <tbody>
-                      {bt.byYear.map((y) => (
-                        <tr key={y.year}>
-                          <td>{y.year}</td>
-                          <td className="n">{y.turnover.toFixed(1)}×</td>
-                          <td className="n">{usd(y.costs)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </section>
-
-          <section id="factors" aria-labelledby="factors-h">
-            <div id="factors-h">
-              <SectionHead n="05" title="Factors">
-                How well each factor ranked next month&apos;s returns across S&amp;P 500 members from 2017 to 2025: the mean
-                rank correlation (IC), its t-statistic, and the monthly return of the top fifth over the bottom fifth.
-              </SectionHead>
-            </div>
-            <div className="mt-8" data-testid="factor-field">
-              <FactorField decay={data.decay} accent={significant} />
-              <p className="prose-mute mt-4 max-w-[68ch] text-sm">
-                {significant.length
-                  ? `${significant.map(factorName).join(" and ")}, in orange, ${significant.length === 1 ? "is the only factor" : "are the only factors"} whose one-month rank IC has a t-statistic of 2 or more.`
-                  : "No factor's one-month rank IC has a t-statistic of 2 or more."}{" "}
-                A factor that grows toward the back predicts slowly; a blue-grey one predicted the wrong way.
+            <p className="prose-mute mt-6 max-w-[66ch] text-sm">
+              Costs are measured from sampled quotes for QQQ, SPY, IWM and DIA, plus 1 bp. Even the most hopeful reading
+              of the last half hour, for one standard deviation of forced trading, is about one round trip&apos;s cost.
+            </p>
+            <div className="prose mt-10 max-w-[66ch]">
+              <p>
+                <b>Other limits.</b> The main test counts ProShares funds only, because Direxion publishes no daily
+                history, so SPY and IWM flows are understated. When ProShares published each figure isn&apos;t recorded,
+                so fund sizes are taken two sessions late. Forced trading is compared with the ETF&apos;s own volume, not
+                with futures. Options hedging can&apos;t be tested with free data.
               </p>
             </div>
-            <table className="tbl mt-8">
-              <caption className="sr-only">Factor research</caption>
-              <thead>
-                <tr><th>Factor</th><th className="n">Months</th><th className="n">Rank IC</th><th className="n">t</th><th className="n">Top − bottom</th></tr>
-              </thead>
-              <tbody>
-                {data.factors.map((f) => (
-                  <tr key={f.factor} className={Math.abs(f.t) >= 2 ? "hi" : undefined}>
-                    <td>{factorName(f.factor)}</td>
-                    <td className="n">{f.periods}</td>
-                    <td className="n">{num(f.meanRankIc, 4)}</td>
-                    <td className="n">{num(f.t)}</td>
-                    <td className="n">{pct(f.spread)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </section>
-
-          {data.orderBook && <OrderBooks ob={data.orderBook} />}
 
           <section id="method" aria-labelledby="method-h">
             <div id="method-h">
-              <SectionHead n={data.orderBook ? "07" : "06"} title="Method" />
+              <SectionHead n="04" title="How it was kept honest" />
             </div>
-            <div className="prose mt-6">
+            <div className="prose mt-6 max-w-[66ch]">
               <p>
-                <b>No look-ahead.</b> Every stored row carries the time it became available: index membership from the
-                day it changed, prices adjusted only for splits and dividends known by the decision date, and company
-                filings from the first close after the SEC accepted them. A guard refuses any read of later data.
+                <b>The rules came first.</b> The hypotheses, the regression, the placebos and what counts as a pass were
+                fixed and fingerprinted (<span className="font-data text-[13px]">{data.specification}</span>) before a
+                result was read. They are in one file, <Doc path="praxis/study/spec.py">spec.py</Doc>.
               </p>
               <p>
-                <b>The portfolio.</b> Eight factor scores are ranked within sectors and averaged. An optimiser turns
-                them into a book that is dollar-, beta- and sector-neutral, with caps on each position and on leverage,
-                and a cost for trading. It rebalances at each month end.
+                <b>Nothing from the future.</b> Every stored value carries the time it became public, and reading one too
+                early raises an error. {data.proshares} ProShares funds are checked against their SEC filings in the{" "}
+                <Doc path="reports/fund_data.md">fund data report</Doc>.
               </p>
               <p>
-                <b>Honest evaluation.</b> Every configuration run is recorded in an append-only registry before its
-                result is seen, and the backtest&apos;s Sharpe ratio is deflated by how many were tried.
+                <b>One look at the holdout.</b> Prices from {day(data.holdoutPeriod[0])} to {day(data.holdoutPeriod[1])}{" "}
+                stayed locked until the code was final. The unlock is itself a registered entry, and the code that ran is
+                pinned to it.
               </p>
               <p>
-                <b>Trading.</b> After each close a scheduled job sizes the book in whole shares, checks every order
-                through{" "}
-                <a className="underline" href="https://fulcrum.adityapanda.dev/">Fulcrum</a>&apos;s C++ risk engine, journals
-                it, and sends it before the next open as a limit order at the checked price, good for that day. Each
-                order is sent exactly once, and
-                every position is reconciled the next day. Anything unexplained stops trading until a person looks.
+                <b>Placebos.</b> The same test was run at the wrong time of day, on funds with no such flow, and on a
+                market where the flow is tiny. A real effect should be missing there. The bars above show the placebos
+                moving about as much as the test itself.
               </p>
+            </div>
+          </section>
+
+          <section id="tried" aria-labelledby="tried-h">
+            <div id="tried-h">
+              <SectionHead n="05" title="Everything that was run">
+                Every run is one row in an append-only, hash-chained registry. {data.registry.corrections} rows correct
+                earlier ones: 51 opening prices had come from the wrong exchange. Correcting them changed no verdict.
+              </SectionHead>
+            </div>
+            <div className="mt-8 overflow-x-auto">
+              <table className="tbl min-w-[560px]">
+                <caption className="sr-only">Every registered run</caption>
+                <thead>
+                  <tr><th>Run</th><th>What</th><th>Recorded (UTC)</th><th>Code</th></tr>
+                </thead>
+                <tbody>
+                  {data.registry.entries.map((r) => (
+                    <tr key={r.seq}>
+                      <td className="n">{r.seq}</td>
+                      <td>{entry(r.name)}{r.corrects ? `, corrects run ${r.corrects}` : ""}</td>
+                      <td>{r.at.slice(0, 16).replace("T", " ")}</td>
+                      <td>{r.code.slice(0, 7)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="prose mt-10 max-w-[66ch]">
               <p>
-                <b>Limits.</b> Free data only: prices from Alpaca from 2016, filings from SEC EDGAR. The backtest
-                fills an order at the opening-auction price when that price is inside the order&apos;s limit, and the
-                paper account simulates its fills too, so neither tests a real place in the queue. Until 15 December
-                2026 the paper account was sent opening-auction orders, which it fills at random and cancels 30
-                seconds after the open: the first session filled 14 of 88. From 16 December it gets day limit orders
-                at the same prices, which can fill at the quote whenever it is inside the limit during the session, or
-                partly, or not at all. The backtest sends a
-                long-to-short flip as one order and leaves a missed order until the next rebalance; the paper account
-                flips over two sessions and tops missed orders up for five. See the{" "}
-                <a className="underline" href={`${BLOB}/README.md`} target="_blank" rel="noopener noreferrer">
-                  README
-                </a>{" "}
-                for the rest.
+                <b>Before this.</b> Until 22 December 2026 Praxis was a market-neutral portfolio of S&amp;P 500 stocks.
+                Its backtest ended with a Sharpe ratio of {data.v1.sharpe.toFixed(2)} after costs, and a deflated Sharpe
+                ratio of {data.v1.deflated.toFixed(3)}, far below the 0.95 that would set it apart from luck. Its records
+                are in <Doc path="archive/v1/README.md">the archive</Doc>.
               </p>
             </div>
           </section>
@@ -325,155 +189,34 @@ export default function Page() {
   );
 }
 
-function Hero({ ret }: { ret: number | null }) {
+function Hero() {
   return (
     <section className="relative mx-auto w-full max-w-[1100px] px-[var(--pad)] pb-14 pt-20 sm:pt-28" aria-labelledby="headline">
       <p className="kick">
         <span>
-          <span className="n">Praxis</span> · S&amp;P 500 · long-short · paper trading
+          <span className="n">Praxis</span> · leveraged ETFs · a registered test
         </span>
       </p>
       <h1 id="headline" className="display mt-5 max-w-[20ch] text-[clamp(40px,6vw,92px)]">
-        A factor portfolio, traded every session on paper and never reset<b>.</b>
+        Leveraged ETFs must trade at every close. The test found no edge in it<b>.</b>
       </h1>
       <p className="mt-6 max-w-[62ch] text-[clamp(16px,1.3vw,20px)] leading-normal">
-        Praxis builds a market-neutral book of S&amp;P 500 stocks from point-in-time data, checks every order through a
-        C++ risk engine, and sends it to an Alpaca paper account for the next open. The live record starts on{" "}
-        {live.start ? day(live.start) : "its first session"}; the backtest beside it is scored against every
-        configuration tried.
+        Billions of dollars of buying or selling can be calculated before it happens. Praxis tests whether that predicts
+        the last half hour&apos;s return, or a reversal after it, beyond what the day&apos;s own move already says. The
+        rules were fixed first, and three years of prices stayed locked until the end.
       </p>
       <ul className="chips mt-7" aria-label="Figures">
-        <li className="hi">
-          Live since {live.start ? day(live.start) : "its first session"}
-          {ret === null ? "" : `: ${pct(ret)}`}
-        </li>
-        <li>Backtest Sharpe {num(perf.sharpe)} net</li>
-        <li>Deflated Sharpe {perf.deflated_sharpe.toFixed(3)}</li>
-        <li>{data.trials.configurations} configurations tried</li>
-        <li>Paper money only</li>
+        <li className="hi">Last half hour, holdout: {bp(h1.holdout.effect)}</li>
+        <li>95% interval {num(h1.holdout.low)} to {num(h1.holdout.high)}</li>
+        <li>2017–2023: {bp(h1.development.effect)}</li>
+        <li>0 of 3 hypotheses passed</li>
+        <li>No strategy traded</li>
       </ul>
-    </section>
-  );
-}
-
-const MODEL_NAMES: Record<string, string> = {
-  majority: "Majority class",
-  logistic: "Logistic regression",
-  boosted_trees: "Boosted trees",
-  deeplob: "Deep network",
-};
-
-function money(x: number) {
-  const s = Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `${x < 0 ? "−" : ""}$${s}`;
-}
-
-function MarketMakingRow({ label, t }: { label: string; t: MarketMakingTotal }) {
-  return (
-    <tr>
-      <td>{label}</td>
-      <td className="n">{t.days}</td>
-      <td className="n">{t.quotes ? `${((100 * t.filledQuotes) / t.quotes).toFixed(1)}%` : "n/a"}</td>
-      <td className="n">{t.shares.toLocaleString("en-US")}</td>
-      <td className="n">{money(t.spread)}</td>
-      <td className="n">{money(t.adverse)}</td>
-      <td className="n">{money(t.inventory)}</td>
-      <td className="n">{money(t.total)}</td>
-    </tr>
-  );
-}
-
-function OrderBooks({ ob }: { ob: OrderBook }) {
-  const test = (ob.splits.test ?? []).length;
-  const all = Object.values(ob.splits).reduce((a, d) => a + d.length, 0);
-  return (
-    <section id="orderbooks" aria-labelledby="orderbooks-h">
-      <div id="orderbooks-h">
-        <SectionHead n="06" title="Order books">
-          Historical simulation on Nasdaq TotalView-ITCH sample days: {all} days, each stock&apos;s visible book rebuilt
-          order by order. Days are split whole before any result: 2019 and 2020 train, 2021 validates, and the {test}{" "}
-          days from 2025 and 2026 test.
-        </SectionHead>
+      <div className="mt-8 flex flex-wrap gap-3">
+        <a className="btn" href={`${BLOB}/docs/report.md`} target="_blank" rel="noopener noreferrer">
+          Read the full report <span aria-hidden="true">→</span>
+        </a>
       </div>
-      <h3 className="mt-10 text-lg">Predicting the next move of the mid</h3>
-      <p className="prose-mute mt-2 max-w-[68ch] text-sm">
-        Up, flat or down over the next k book events, on the test days, averaged over the five stocks. Macro F1 weighs
-        the three classes equally, so always guessing the commonest class scores low.
-      </p>
-      <div className="mt-4 overflow-x-auto">
-      <table className="tbl">
-        <caption className="sr-only">Order-book prediction on the test days</caption>
-        <thead>
-          <tr>
-            <th>Model</th>
-            {ob.prediction.map((h) => (
-              <th key={h.k} className="n">k = {h.k}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {ob.prediction[0]?.models.map((m, i) => (
-            <tr key={m.model}>
-              <td>{MODEL_NAMES[m.model] ?? m.model}</td>
-              {ob.prediction.map((h) => (
-                <td key={h.k} className="n">{num(h.models[i].macroF1, 3)}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
-      <h3 className="mt-12 text-lg">A market maker inside Fulcrum</h3>
-      <p className="prose-mute mt-2 max-w-[68ch] text-sm">
-        {ob.params.lot} shares at the best bid and ask, moved back one tick per {ob.params.lot} shares held, at most{" "}
-        {ob.params.max_inventory} shares either way. Its orders hold a modelled place in each price&apos;s queue and
-        never change the recorded book. Profit splits exactly into spread capture, adverse selection (the mid&apos;s
-        move over {ob.params.horizon_ns / 1e9} seconds after each fill) and inventory, marked at each day&apos;s last mid.
-      </p>
-      <div className="mt-4 overflow-x-auto">
-      <table className="tbl">
-        <caption className="sr-only">Market making, every day</caption>
-        <thead>
-          <tr>
-            <th>Stock</th><th className="n">Days</th><th className="n">Quotes filled</th><th className="n">Shares</th>
-            <th className="n">Spread</th><th className="n">Adverse selection</th><th className="n">Inventory</th>
-            <th className="n">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ob.stocks.map((s) => (
-            <MarketMakingRow key={s.symbol} label={s.symbol} t={s.all} />
-          ))}
-        </tbody>
-      </table>
-      </div>
-      <p className="prose-mute mt-8 max-w-[68ch] text-sm">
-        On the test days, with and without the k = {ob.signalK} logistic signal, which withdraws the bid when it predicts
-        the mid falls and the ask when it predicts a rise.
-      </p>
-      <div className="mt-4 overflow-x-auto">
-      <table className="tbl">
-        <caption className="sr-only">Market making on the test days, with and without the signal</caption>
-        <thead>
-          <tr>
-            <th>Stock</th><th className="n">Days</th><th className="n">Quotes filled</th><th className="n">Shares</th>
-            <th className="n">Spread</th><th className="n">Adverse selection</th><th className="n">Inventory</th>
-            <th className="n">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ob.stocks.flatMap((s) => [
-            <MarketMakingRow key={`${s.symbol}-b`} label={`${s.symbol}, without`} t={s.testBase} />,
-            <MarketMakingRow key={`${s.symbol}-s`} label={`${s.symbol}, with signal`} t={s.testSignal} />,
-          ])}
-        </tbody>
-      </table>
-      </div>
-      <p className="prose-mute mt-6 max-w-[68ch] text-sm">
-        Limits: about twenty sample days cannot support claims about market regimes. No market impact and no latency are
-        modelled, and hidden orders and auctions fill nothing. Nasdaq&apos;s sample files are used for non-commercial
-        research; only summary results are published, never the data.
-      </p>
     </section>
   );
 }

@@ -3,40 +3,23 @@ name: Report site
 # Builds the report (site/) and publishes it to GitHub Pages at
 # https://praxis.adityapanda.dev/ (a custom domain; the github.io address redirects there).
 #
-# It rebuilds after every Trade run, so the live record is at most a day old, and on every
-# push to main that changes what the page shows. Each build first writes the live record
-# from the journal and the paper account (jobs/export_live.py); a pull request's build has
-# no keys, so it leaves the account's equity out. Before anything is published, the page's
-# figures are checked against the files they come from, its links are checked, and a
-# headless browser loads it at desktop and phone widths (site/scripts/smoke.mjs).
-#
-# GitHub Pages needs the repository to be public on the free plan: until it is, the site
-# is built and checked but not deployed.
-#
-# One-time setup, after the repository is public: Settings > Pages > Source: "GitHub
-# Actions", custom domain praxis.adityapanda.dev (a CNAME record to panda-aditya.github.io).
+# It rebuilds on every push to main that changes what the page shows. The page's figures
+# come from the committed results files, so the build needs no keys. Before anything is
+# published, its links are checked, and a headless browser loads it at desktop and phone
+# widths and compares its figures with those files (site/scripts/smoke.mjs).
 
 on:
-  workflow_run:
-    workflows: [Trade]
-    types: [completed]
   push:
     branches: [main]
-    paths:
+    paths: &paths
       - "site/**"
       - "reports/**"
       - "registry/**"
-      - "journal/**"
-      - "praxis/live/**"
-      - "jobs/export_live.py"
+      - "docs/**"
+      - "archive/v1/reports/portfolio.json"
       - ".github/workflows/pages.yml"
   pull_request:
-    paths:
-      - "site/**"
-      - "reports/**"
-      - "praxis/live/**"
-      - "jobs/export_live.py"
-      - ".github/workflows/pages.yml"
+    paths: *paths
   workflow_dispatch:
 
 permissions:
@@ -49,34 +32,13 @@ defaults:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     # a newer build of the same branch makes this one moot
     concurrency:
       group: pages-build-${{ github.ref }}
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
-        with:
-          # after a Trade run, the journal it pushed is on main
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'main' }}
-
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-
-      - name: Install (locked)
-        run: uv sync --locked
-
-      - name: Write the live record
-        env:
-          APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
-          APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
-        run: |
-          if [ "${{ github.event_name }}" = pull_request ]; then
-            uv run python jobs/export_live.py --no-broker
-          else
-            uv run python jobs/export_live.py
-          fi
 
       - uses: actions/setup-node@v4
         with:
@@ -110,8 +72,7 @@ jobs:
           path: site/out
 
   deploy:
-    # only from main, and only once the repository is public (Pages needs it on the free plan)
-    if: github.event_name != 'pull_request' && !github.event.repository.private
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     # deploys queue rather than cancel one another

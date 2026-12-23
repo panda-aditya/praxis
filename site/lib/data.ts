@@ -1,105 +1,75 @@
-// The shape of data/site.json (scripts/load-data.mjs), declared so the page type-checks the
-// same whatever the file holds: before the first close, the live record has no equity yet.
-import raw from "@/data/site.json";
+// The figures the page shows, gathered by scripts/load-data.mjs before each build.
+import json from "../data/site.json";
 
-export type Session = {
-  trade_session: string;
-  orders: number;
-  approved: number;
-  sent: number;
-  skipped: number;
-  filled_symbols: number;
-  reconciled: boolean;
-  accepted: boolean;
-  unexplained: number;
-};
+export type Name = "H1" | "H2-open" | "H2-close";
+export type Period = "development" | "holdout";
 
-export type Live = {
-  start: string | null;
-  as_of: string | null;
-  base_equity: number | null;
-  equity: { session: string; equity: number }[];
-  return: number | null;
-  sessions: Session[];
-  changes: { date: string; change: string }[];
-  missing_equity: string[];
-  paper: boolean;
-};
-
-export type Performance = {
-  start: string;
-  end: string;
+export interface Estimate {
+  /** basis points, with its 95% interval */
+  effect: number;
+  low: number;
+  high: number;
+  p: number;
+  rows: number;
   days: number;
-  total_return: number;
-  annual_return: number;
-  annual_vol: number;
-  sharpe: number;
-  max_drawdown: number;
-  annual_turnover: number;
-  trading_costs: number;
-  borrow_costs: number;
-  trials: number;
-  deflated_sharpe: number;
-};
+}
 
-export type MarketMakingTotal = {
-  days: number;
-  quotes: number;
-  filledQuotes: number;
-  shares: number;
-  spread: number;
-  adverse: number;
-  inventory: number;
-  total: number;
-};
+export interface Hypothesis {
+  name: Name;
+  predicted: number;
+  level: number;
+  passed: boolean;
+  yearsAgreeing: number;
+  samples: { sample: string; placebo: boolean; development: Estimate; holdout: Estimate }[];
+  years: { year: string; period: Period; effect: number }[];
+}
 
-export type OrderBook = {
-  prediction: { k: number; models: { model: string; accuracy: number; macroF1: number }[] }[];
-  stocks: { symbol: string; all: MarketMakingTotal; testBase: MarketMakingTotal; testSignal: MarketMakingTotal }[];
-  splits: Record<string, string[]>;
-  signalK: number;
-  params: { lot: number; max_inventory: number; skew_ticks_per_lot: number; horizon_ns: number };
-};
+export interface FlowYears {
+  symbol: string;
+  /** millions of dollars for a 1% move of the index */
+  dates: { date: string; musd: number }[];
+}
 
-export type SiteData = {
-  orderBook: OrderBook | null;
-  live: Live;
-  backtest: {
-    strategy: string;
-    performance: Performance;
-    windows: { start: string; end: string; days: number; annual_return: number; sharpe: number }[];
-    attribution: {
-      periods: number;
-      total: number;
-      market: number;
-      factors: Record<string, number>;
-      specific: number;
-      sectors: Record<string, number>;
-    };
-    exposures: {
-      session: string;
-      gross: number;
-      net: number;
-      beta: number;
-      factors: Record<string, number>;
-      sectors: Record<string, number>;
-      names: number;
-    } | null;
-    capital: number | null;
-    curve: { session: string; equity: number }[];
-    byYear: { year: string; turnover: number; costs: number }[];
-    /** each month's return, "2017-01" first */
-    monthly: { month: string; ret: number }[];
-  };
-  trials: {
+export interface Fund {
+  fund: string;
+  traded: string;
+  index: string;
+  leverage: number;
+  musd: number;
+}
+
+export interface Power {
+  name: Name;
+  effects: { effect: number; significant: number; passes: number }[];
+}
+
+export interface SiteData {
+  specification: string;
+  code: Record<Period, string>;
+  holdoutPeriod: [string, string];
+  hypotheses: Hypothesis[];
+  earlier: Estimate;
+  power: Power[];
+  costs: { symbol: string; years: { year: string; bp: number }[] }[];
+  flow: { session: string; byYear: FlowYears[]; funds: Fund[] };
+  proshares: number;
+  registry: {
     rows: number;
-    configurations: number;
     corrections: number;
-    portfolios: { name: string; weighting: string; recordedAt: string; sharpe: number | null }[];
+    entries: { seq: number; name: string; at: string; code: string; corrects: number | null }[];
   };
-  factors: { factor: string; periods: number; meanRankIc: number; t: number; spread: number }[];
-  /** mean rank IC of each factor at each horizon, in months */
-  decay: { horizons: number[]; factors: { factor: string; ic: number[] }[] };
-};
+  v1: { sharpe: number; deflated: number };
+}
 
-export const data = raw as unknown as SiteData;
+export const data = json as unknown as SiteData;
+
+export const WINDOW: Record<Name, string> = {
+  H1: "Last half hour",
+  "H2-open": "Close to next open",
+  "H2-close": "Close to next close",
+};
+export const IDEA: Record<Name, string> = {
+  H1: "Forced buying pushes the price further the way the day went.",
+  "H2-open": "The push wears off overnight.",
+  "H2-close": "The push wears off by the next close.",
+};

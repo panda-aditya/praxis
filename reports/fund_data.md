@@ -14,13 +14,13 @@ Made by `jobs/fund_report.py`. Assets only: no return is calculated here.
 
 Forced trading for a 1% index move, in $ millions:
 
-| Traded ETF | 2016-01-04 | 2019-12-31 | 2023-12-29 |
-|---|---|---|---|
-| QQQ | 173.5 | 460.9 | 1,756.7 |
-| SPY | 272.2 | 319.3 | 453.6 |
-| DIA | 53.3 | 76.1 | 111.9 |
-| IWM | 34.7 | 27.2 | 53.5 |
-| MDY | 5.7 | 5.2 | 5.4 |
+| Traded ETF | 2016-12-30 | 2019-12-31 | 2023-12-29 | 2026-12-22 |
+|---|---|---|---|---|
+| QQQ | 175.3 | 460.9 | 1,756.7 | 2,494.7 |
+| SPY | 303.7 | 319.3 | 453.6 | 511.8 |
+| DIA | 67.2 | 76.1 | 111.9 | 74.5 |
+| IWM | 39.8 | 27.2 | 53.5 | 30.1 |
+| MDY | 6.4 | 5.2 | 5.4 | 4.9 |
 
 ## Direxion (quarterly, the secondary sample)
 

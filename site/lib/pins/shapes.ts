@@ -6,12 +6,12 @@
  * the DOM, so they are cheap to test (shapes.test.ts).
  *
  * Every chart here reads the same way: a block's height is the size of a value, and its tone says which way it
- * went: the field's own greys for a gain (or a factor that ranked returns the right way), Fulcrum's muted
- * blue-grey for a loss. No red or green. Each value is a block of pins with a gap around it, so it reads as one
- * thing. One block, row or column is in the accent: the one the section's text is about.
+ * went: the field's own greys for the predicted way, Fulcrum's muted blue-grey for the other way. No red or
+ * green. Each value is a block of pins with a gap around it, so it reads as one thing.
  */
 
-import { day, factorName, num, pct, usd } from "@/lib/format";
+import { type FlowYears, type Hypothesis, type Power, WINDOW } from "@/lib/data";
+import { bp, day, money } from "@/lib/format";
 
 export interface PinView {
   /** turn around the vertical axis, radians; 0 looks straight down the rows */
@@ -68,7 +68,7 @@ export interface PinShape {
 export const PEAK = 2.6;
 /** A zero still shows as a stub, so the grid stays whole. */
 export const FLOOR = 0.12;
-/** The tone of a loss: Fulcrum's ask colour, sRGB. */
+/** The tone of a value that went the other way: Fulcrum's ask colour, sRGB. */
 export const LOSS = [0.49, 0.58, 0.66];
 
 /** A value's height: its size against `max`, the largest size shown, which reaches PEAK. */
@@ -122,151 +122,111 @@ class Blocks {
   }
 }
 
-const MONTHS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
-const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
-  "October", "November", "December"];
+const VIEW: PinView = { azimuth: -0.38, elevation: 0.62, turn: 0.9, height: PEAK, lookY: 0.2 };
 
-export interface Year {
-  year: string;
-  /** the year's return, compounded from its months */
-  ret: number;
-}
-
-/** Each year's compounded return, in order. */
-export function years(monthly: { month: string; ret: number }[]): Year[] {
-  const out = new Map<string, number>();
-  for (const m of monthly) {
-    const y = m.month.slice(0, 4);
-    out.set(y, (out.get(y) ?? 1) * (1 + m.ret));
-  }
-  return [...out].map(([year, g]) => ({ year, ret: g - 1 }));
-}
-
-/* ---------- the backtest, month by month ---------- */
+/* ---------- how much the funds must trade ---------- */
 
 /**
- * One block per month: January to December across, the first year at the back and the last at the front. The
- * year that made the most is in the accent.
+ * One block per traded ETF and year-end, for a 1% move of its index: the ETFs across, the latest date at the
+ * front. The ETF with the most forced trading is in the accent.
  */
-export function monthShape(monthly: { month: string; ret: number }[], narrow = false): PinShape {
-  const ys = years(monthly);
-  const g = new Blocks(12, ys.length, 2);
-  const max = Math.max(...monthly.map((m) => Math.abs(m.ret)), 1e-9);
-  const best = ys.reduce((a, b) => (b.ret > a.ret ? b : a), ys[0]);
-  const byKey = new Map(monthly.map((m) => [m.month, m.ret]));
-  ys.forEach((y, k) => {
-    for (let mo = 0; mo < 12; mo++) {
-      const r = byKey.get(`${y.year}-${String(mo + 1).padStart(2, "0")}`);
-      if (r !== undefined) g.fill(mo, k, r, max, y.year === best?.year ? 0.6 : 0);
-    }
-  });
-  const labels: PinLabel[] = [];
-  MONTHS.forEach((t, mo) => {
-    if (!narrow || mo % 3 === 0) labels.push({ text: t, i: g.mid(mo), j: g.rows + 0.6, y: 0.05, minor: true });
-  });
-  ys.forEach((y, k) => {
-    const accent = y.year === best?.year;
-    if (!narrow || accent || k === 0 || k === ys.length - 1)
-      labels.push(accent ? { text: `${y.year} ${pct(y.ret, 1)}`, i: narrow ? -1.8 : g.cols + 0.6, j: g.mid(k), y: 0.05, accent: true }
-        : { text: y.year, i: -1.8, j: g.mid(k), y: 0.05, minor: true }); // fmt: skip
+export function flowShape(flow: FlowYears[], narrow = false): PinShape {
+  const dates = flow[0].dates.map((d) => d.date);
+  const g = new Blocks(flow.length, dates.length, 2);
+  const max = Math.max(...flow.flatMap((f) => f.dates.map((d) => d.musd)), 1e-9);
+  const most = flow.reduce((a, b) => (b.dates.at(-1)!.musd > a.dates.at(-1)!.musd ? b : a), flow[0]);
+  flow.forEach((f, x) => f.dates.forEach((d, y) => g.fill(x, y, d.musd, max, f === most ? 0.7 : 0)));
+  const labels: PinLabel[] = flow.map((f, x) => ({
+    text: f.symbol, i: g.mid(x), j: g.rows + 0.6, y: 0.05, accent: f === most, minor: f !== most,
+  })); // fmt: skip
+  dates.forEach((d, y) => {
+    if (y === 0 || y === dates.length - 1 || (!narrow && y % 2 === 0))
+      labels.push({ text: d.slice(0, 4), i: -1.8, j: g.mid(y), y: 0.05, minor: true });
   });
   return {
     ...g.shape(),
     labels,
     light: 2.2,
-    view: { azimuth: -0.42, elevation: 0.66, turn: 0.9, height: PEAK, lookY: 0.2, fit: narrow ? 1.3 : 1.12 },
+    view: { ...VIEW, fit: narrow ? 1.35 : 1.1 },
     read: (i, j) => {
       const b = g.at(i, j);
       if (!b) return null;
-      const y = ys[b.y];
-      const r = byKey.get(`${y.year}-${String(b.x + 1).padStart(2, "0")}`);
-      if (r === undefined) return null;
-      return `${MONTH_NAMES[b.x]} ${y.year} · ${pct(r)} · the year ${pct(y.ret)}`;
+      const d = flow[b.x].dates[b.y];
+      return `${flow[b.x].symbol} · ${day(d.date)} · ${money(d.musd)} for a 1% move`;
     },
   };
 }
 
-/* ---------- the factors, by horizon ---------- */
-
-const SHORT: Record<string, string> = {
-  momentum: "Momentum",
-  reversal: "Reversal",
-  earnings_yield: "Earnings yield",
-  book_to_price: "Book/price",
-  gross_profitability: "Gross profit",
-  low_accruals: "Low accruals",
-  low_leverage: "Low leverage",
-  low_volatility: "Low vol",
-};
+/* ---------- the estimate, year by year ---------- */
 
 /**
- * One block per factor and horizon: the factors across, one month at the front to twelve at the back. A block's
- * height is the factor's mean rank IC at that horizon. The factors in `accent` (those whose one-month IC has a
- * t-statistic of 2 or more) are in the accent.
+ * One block per hypothesis and year: the years across, the last half hour at the front. A block's height is the
+ * size of that year's estimate; grey went the predicted way, blue-grey the other way. The holdout years are in the
+ * accent when they went the predicted way.
  */
-export function factorShape(
-  decay: { horizons: number[]; factors: { factor: string; ic: number[] }[] },
-  accent: string[],
-  narrow = false,
-): PinShape {
-  const F = decay.factors,
-    H = decay.horizons;
-  const g = new Blocks(F.length, H.length, 2);
-  const max = Math.max(...F.flatMap((f) => f.ic.map(Math.abs)), 1e-9);
-  // the front row is the shortest horizon
-  const row = (h: number) => H.length - 1 - h;
-  F.forEach((f, x) => f.ic.forEach((v, h) => g.fill(x, row(h), v, max, accent.includes(f.factor) ? 0.7 : 0)));
-  const labels: PinLabel[] = [];
-  F.forEach((f, x) => {
-    const on = accent.includes(f.factor);
-    if (!narrow || on)
-      labels.push({ text: SHORT[f.factor] ?? factorName(f.factor), i: g.mid(x), j: g.rows + 0.6 + (x % 2) * 1.1,
-                    y: 0.05, minor: !on, accent: on }); // fmt: skip
-  });
-  H.forEach((h, k) => labels.push({ text: `${h} mo`, i: -1.8, j: g.mid(row(k)), y: 0.05, minor: true }));
+export function yearShape(hypotheses: Hypothesis[], narrow = false): PinShape {
+  const ys = hypotheses[0].years;
+  const g = new Blocks(ys.length, hypotheses.length, 2);
+  const max = Math.max(...hypotheses.flatMap((h) => h.years.map((y) => Math.abs(y.effect))), 1e-9);
+  const row = (h: number) => hypotheses.length - 1 - h;
+  hypotheses.forEach((h, k) =>
+    h.years.forEach((y, x) => {
+      const right = y.effect * h.predicted;
+      g.fill(x, row(k), right, max, y.period === "holdout" && right > 0 ? 0.7 : 0);
+    }),
+  );
+  const labels: PinLabel[] = ys
+    .map((y, x) => ({ text: y.year, i: g.mid(x), j: g.rows + 0.6, y: 0.05,
+                      accent: y.period === "holdout", minor: y.period !== "holdout" })) // fmt: skip
+    .filter((_, x) => !narrow || x === 0 || x === ys.length - 1 || ys[x].year === "2020");
+  if (!narrow)
+    hypotheses.forEach((h, k) =>
+      labels.push({ text: WINDOW[h.name], i: g.cols + 4.6, j: g.mid(row(k)), y: 0.05, minor: true }),
+    );
   return {
     ...g.shape(),
     labels,
     light: 2.2,
-    view: { azimuth: -0.38, elevation: 0.62, turn: 0.9, height: PEAK, lookY: 0.2, fit: narrow ? 1.35 : 1.15 },
+    view: { ...VIEW, azimuth: -0.3, elevation: 0.55, fit: narrow ? 1.3 : 1.15 },
     read: (i, j) => {
       const b = g.at(i, j);
       if (!b) return null;
-      const f = F[b.x],
-        h = H.length - 1 - b.y;
-      const months = H[h] === 1 ? "1 month" : `${H[h]} months`;
-      return `${factorName(f.factor)} · ${months} · rank IC ${num(f.ic[h], 4)}`;
+      const h = hypotheses[row(b.y)],
+        y = h.years[b.x];
+      return `${WINDOW[h.name]} · ${y.year} · ${bp(y.effect)} · ${y.effect * h.predicted > 0 ? "as predicted" : "the other way"}`;
     },
   };
 }
 
-/* ---------- the live record ---------- */
+/* ---------- what the test could have found ---------- */
 
 /**
- * One block per close since the start: its height is the change from the starting equity, against the glass.
- * The latest close is in the accent. The scale never shows less than ±1%, so the first days' small moves are not
- * blown up into cliffs.
+ * One block per hypothesis and size of a true effect: the sizes across, the last half hour at the front. A full
+ * block is 100% of simulations passing. The size the plan asked about, 2 bp, is in the accent.
  */
-export function liveShape(points: { session: string; equity: number }[], base: number): PinShape {
-  const g = new Blocks(points.length, 1, 2);
-  const change = points.map((p) => p.equity / base - 1);
-  const max = Math.max(0.01, ...change.map(Math.abs));
-  change.forEach((c, x) => g.fill(x, 0, c, max, x === points.length - 1 ? 0.7 : 0));
-  const last = points.length - 1;
-  const labels: PinLabel[] = [
-    { text: `${day(points[last].session)} ${pct(change[last])}`, i: g.mid(last), j: g.rows + 0.7, y: 0.05, accent: true },
-  ];
-  if (points.length > 2) labels.push({ text: day(points[0].session), i: g.mid(0), j: g.rows + 0.7, y: 0.05, minor: true });
+export function powerShape(power: Power[], narrow = false): PinShape {
+  const sizes = power[0].effects.map((e) => e.effect);
+  const g = new Blocks(sizes.length, power.length, narrow ? 2 : 3);
+  const row = (h: number) => power.length - 1 - h;
+  power.forEach((p, k) => p.effects.forEach((e, x) => g.fill(x, row(k), e.passes, 1, e.effect === 2 ? 0.7 : 0)));
+  const labels: PinLabel[] = sizes.map((s, x) => ({
+    text: `${s} bp`, i: g.mid(x), j: g.rows + 0.6, y: 0.05, accent: s === 2, minor: s !== 2,
+  })); // fmt: skip
+  if (!narrow)
+    power.forEach((p, k) =>
+      labels.push({ text: WINDOW[p.name], i: g.cols + 3.4, j: g.mid(row(k)), y: 0.05, minor: true }),
+    );
   return {
     ...g.shape(),
     labels,
     light: 2.2,
-    view: { azimuth: -0.3, elevation: 0.5, turn: 0.8, height: PEAK, lookY: 0.3, fit: Math.max(1.2, 6 / points.length) },
+    view: { ...VIEW, azimuth: -0.3, fit: narrow ? 1.3 : 1.2 },
     read: (i, j) => {
       const b = g.at(i, j);
       if (!b) return null;
-      const p = points[b.x];
-      return `${day(p.session)} · ${usd(p.equity)} · ${pct(change[b.x])} since the start`;
+      const p = power[row(b.y)],
+        e = p.effects[b.x];
+      return `${WINDOW[p.name]} · a true ${e.effect} bp effect · found ${Math.round(e.passes * 100)}% of the time`;
     },
   };
 }

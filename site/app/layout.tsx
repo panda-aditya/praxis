@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Praxis · Aditya Panda",
   description:
-    "A long-short portfolio of S&P 500 stocks traded on a paper account every session, with point-in-time data, a backtest scored against every configuration tried, and an append-only record that is never reset.",
+    "Do the forced end-of-day trades of leveraged ETFs predict returns? A test with its rules fixed in advance and three years of prices held back until the end. It found no edge.",
 };
 
 export const viewport: Viewport = {

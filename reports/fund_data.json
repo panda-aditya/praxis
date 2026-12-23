@@ -309,30 +309,250 @@
  },
  "flow_per_1pct_musd": {
   "QQQ": {
-   "2016-01-04": 173.5,
+   "2016-12-30": 175.3,
+   "2017-12-29": 257.2,
+   "2018-12-31": 334.3,
    "2019-12-31": 460.9,
-   "2023-12-29": 1756.7
+   "2020-12-31": 841.5,
+   "2021-12-31": 1541.5,
+   "2022-12-30": 1255.7,
+   "2023-12-29": 1756.7,
+   "2024-12-31": 1921.2,
+   "2025-12-31": 2276.7,
+   "2026-12-22": 2494.7
   },
   "SPY": {
-   "2016-01-04": 272.2,
+   "2016-12-30": 303.7,
+   "2017-12-29": 272.9,
+   "2018-12-31": 252.7,
    "2019-12-31": 319.3,
-   "2023-12-29": 453.6
+   "2020-12-31": 328.4,
+   "2021-12-31": 441.3,
+   "2022-12-30": 446.3,
+   "2023-12-29": 453.6,
+   "2024-12-31": 458.7,
+   "2025-12-31": 520.1,
+   "2026-12-22": 511.8
   },
   "DIA": {
-   "2016-01-04": 53.3,
+   "2016-12-30": 67.2,
+   "2017-12-29": 71.0,
+   "2018-12-31": 69.0,
    "2019-12-31": 76.1,
-   "2023-12-29": 111.9
+   "2020-12-31": 127.3,
+   "2021-12-31": 121.7,
+   "2022-12-30": 146.5,
+   "2023-12-29": 111.9,
+   "2024-12-31": 96.1,
+   "2025-12-31": 81.7,
+   "2026-12-22": 74.5
   },
   "IWM": {
-   "2016-01-04": 34.7,
+   "2016-12-30": 39.8,
+   "2017-12-29": 34.8,
+   "2018-12-31": 25.7,
    "2019-12-31": 27.2,
-   "2023-12-29": 53.5
+   "2020-12-31": 55.8,
+   "2021-12-31": 58.1,
+   "2022-12-30": 52.1,
+   "2023-12-29": 53.5,
+   "2024-12-31": 50.8,
+   "2025-12-31": 41.3,
+   "2026-12-22": 30.1
   },
   "MDY": {
-   "2016-01-04": 5.7,
+   "2016-12-30": 6.4,
+   "2017-12-29": 5.9,
+   "2018-12-31": 4.1,
    "2019-12-31": 5.2,
-   "2023-12-29": 5.4
+   "2020-12-31": 7.3,
+   "2021-12-31": 8.2,
+   "2022-12-30": 5.7,
+   "2023-12-29": 5.4,
+   "2024-12-31": 5.6,
+   "2025-12-31": 4.7,
+   "2026-12-22": 4.9
   }
+ },
+ "flow_by_fund": {
+  "session": "2026-12-22",
+  "funds": [
+   {
+    "fund": "PSQ",
+    "traded": "QQQ",
+    "index": "Nasdaq-100",
+    "leverage": -1,
+    "musd": 11.9
+   },
+   {
+    "fund": "QID",
+    "traded": "QQQ",
+    "index": "Nasdaq-100",
+    "leverage": -2,
+    "musd": 14.3
+   },
+   {
+    "fund": "QLD",
+    "traded": "QQQ",
+    "index": "Nasdaq-100",
+    "leverage": 2,
+    "musd": 255.8
+   },
+   {
+    "fund": "SQQQ",
+    "traded": "QQQ",
+    "index": "Nasdaq-100",
+    "leverage": -3,
+    "musd": 171.5
+   },
+   {
+    "fund": "TQQQ",
+    "traded": "QQQ",
+    "index": "Nasdaq-100",
+    "leverage": 3,
+    "musd": 2041.2
+   },
+   {
+    "fund": "SDS",
+    "traded": "SPY",
+    "index": "S&P 500",
+    "leverage": -2,
+    "musd": 24.9
+   },
+   {
+    "fund": "SH",
+    "traded": "SPY",
+    "index": "S&P 500",
+    "leverage": -1,
+    "musd": 23.4
+   },
+   {
+    "fund": "SPXU",
+    "traded": "SPY",
+    "index": "S&P 500",
+    "leverage": -3,
+    "musd": 40.4
+   },
+   {
+    "fund": "SSO",
+    "traded": "SPY",
+    "index": "S&P 500",
+    "leverage": 2,
+    "musd": 131.3
+   },
+   {
+    "fund": "UPRO",
+    "traded": "SPY",
+    "index": "S&P 500",
+    "leverage": 3,
+    "musd": 291.7
+   },
+   {
+    "fund": "DDM",
+    "traded": "DIA",
+    "index": "Dow Jones Industrial Average",
+    "leverage": 2,
+    "musd": 9.1
+   },
+   {
+    "fund": "DOG",
+    "traded": "DIA",
+    "index": "Dow Jones Industrial Average",
+    "leverage": -1,
+    "musd": 2.2
+   },
+   {
+    "fund": "DXD",
+    "traded": "DIA",
+    "index": "Dow Jones Industrial Average",
+    "leverage": -2,
+    "musd": 2.7
+   },
+   {
+    "fund": "SDOW",
+    "traded": "DIA",
+    "index": "Dow Jones Industrial Average",
+    "leverage": -3,
+    "musd": 15.5
+   },
+   {
+    "fund": "UDOW",
+    "traded": "DIA",
+    "index": "Dow Jones Industrial Average",
+    "leverage": 3,
+    "musd": 45.1
+   },
+   {
+    "fund": "RWM",
+    "traded": "IWM",
+    "index": "Russell 2000",
+    "leverage": -1,
+    "musd": 3.4
+   },
+   {
+    "fund": "SRTY",
+    "traded": "IWM",
+    "index": "Russell 2000",
+    "leverage": -3,
+    "musd": 6.6
+   },
+   {
+    "fund": "TWM",
+    "traded": "IWM",
+    "index": "Russell 2000",
+    "leverage": -2,
+    "musd": 2.5
+   },
+   {
+    "fund": "URTY",
+    "traded": "IWM",
+    "index": "Russell 2000",
+    "leverage": 3,
+    "musd": 13.9
+   },
+   {
+    "fund": "UWM",
+    "traded": "IWM",
+    "index": "Russell 2000",
+    "leverage": 2,
+    "musd": 3.7
+   },
+   {
+    "fund": "MVV",
+    "traded": "MDY",
+    "index": "S&P MidCap 400",
+    "leverage": 2,
+    "musd": 2.7
+   },
+   {
+    "fund": "MYY",
+    "traded": "MDY",
+    "index": "S&P MidCap 400",
+    "leverage": -1,
+    "musd": 0.1
+   },
+   {
+    "fund": "MZZ",
+    "traded": "MDY",
+    "index": "S&P MidCap 400",
+    "leverage": -2,
+    "musd": 0.3
+   },
+   {
+    "fund": "SMDD",
+    "traded": "MDY",
+    "index": "S&P MidCap 400",
+    "leverage": -3,
+    "musd": 0.3
+   },
+   {
+    "fund": "UMDD",
+    "traded": "MDY",
+    "index": "S&P MidCap 400",
+    "leverage": 3,
+    "musd": 1.4
+   }
+  ]
  },
  "share_booking": {
   "quarters": 175,

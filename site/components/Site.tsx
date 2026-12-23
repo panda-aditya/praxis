@@ -11,12 +11,11 @@ export const BLOB = `${REPO_URL}/blob/main`;
 export const FULCRUM_URL = "https://fulcrum.adityapanda.dev/";
 
 export const SECTIONS = [
-  ["live", "Live"],
-  ["changes", "Changes"],
-  ["backtest", "Backtest"],
-  ["exposures", "Exposures"],
-  ["factors", "Factors"],
+  ["flow", "Forced trade"],
+  ["result", "Result"],
+  ["limits", "Limits"],
   ["method", "Method"],
+  ["tried", "Registry"],
 ] as const;
 
 export function Mark() {
@@ -63,7 +62,7 @@ export function SiteHeader() {
   );
 }
 
-/** A numbered section heading: "01 Live record" */
+/** A numbered section heading: "01 The forced trade" */
 export function SectionHead({ n, title, children }: { n: string; title: string; children?: React.ReactNode }) {
   return (
     <>
@@ -90,7 +89,7 @@ export function Footer() {
     <footer className="border-t border-border">
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-[var(--pad)] py-8 text-sm text-muted">
         <p>
-          Paper trading and historical simulation only. Not investment advice. Code under the MIT licence.
+          Historical research only; no real money is traded. Not investment advice. Code under the MIT licence.
         </p>
         <nav aria-label="More" className="flex flex-wrap gap-4">
           <a className="hl" href={REPO_URL} target="_blank" rel="noopener noreferrer">

@@ -46,3 +46,4 @@ Thumbs.db
 # Lock files the live job and the registry hold while writing.
 journal/*.lock
 registry/*.lock
+reports/*.lock

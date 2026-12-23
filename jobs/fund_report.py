@@ -45,7 +45,8 @@ MATERIAL = 0.01  # a change in shares large enough to tell the two ways of count
 KNOWN_DAY, KNOWN_ASSETS = date(2026, 12, 21), 35.5e9
 FIRST_QUARTER = date(2019, 10, 31)
 FILING_DUE = 70  # days after a quarter's end; the filings so far took 56 to 63
-FLOW_DATES = (date(2016, 1, 4), date(2019, 12, 31), date(2023, 12, 29))
+FLOW_YEARS = range(2016, 2026)  # the last session of each, then the latest session
+SHOWN = ("2016-12-30", "2019-12-31", "2023-12-29")  # in the page, with the latest
 TRADED = ("QQQ", "SPY", "DIA", "IWM", "MDY")
 
 
@@ -123,20 +124,29 @@ def main() -> None:
         failures.append(f"TQQQ: assets on {KNOWN_DAY} are {found}, not {KNOWN_ASSETS:.3g}")
 
     held = {t: newest_assets(conn, t) for t in leverage.tickers(proshares.SOURCE)}
+    newest = min(max(days) for days in held.values())
+    ends = [calendar.session_on_or_before(date(y, 12, 31)) for y in FLOW_YEARS]
+    pro = frozenset({proshares.SOURCE})
+
+    def forced(ticker: str, multiple: int, day: date) -> float:
+        """Millions of dollars a fund must trade when its index moves 1%."""
+        return float(held[ticker][day] * leverage.multiplier(multiple) / 1e8)
+
     flow = {
         traded: {
             d.isoformat(): round(
-                sum(
-                    held[t.ticker][d] * leverage.multiplier(t.leverage)
-                    for t in leverage.funds_for(traded, d, frozenset({proshares.SOURCE}))
-                )
-                / 1e8,  # dollars for a 1% move, in millions
-                1,
+                sum(forced(t.ticker, t.leverage, d) for t in leverage.funds_for(traded, d, pro)), 1
             )
-            for d in FLOW_DATES
+            for d in (*ends, newest)
         }
         for traded in TRADED
     }
+    by_fund = [
+        {"fund": t.ticker, "traded": traded, "index": t.index, "leverage": t.leverage,
+         "musd": round(forced(t.ticker, t.leverage, newest), 1)}
+        for traded in TRADED
+        for t in leverage.funds_for(traded, newest, pro)
+    ]  # fmt: skip
 
     quarterly: dict[str, dict[str, Any]] = {}
     for ticker in leverage.tickers(direxion.SOURCE):
@@ -196,6 +206,7 @@ def main() -> None:
         "proshares": funds,
         "direxion_filings": quarterly,
         "flow_per_1pct_musd": flow,
+        "flow_by_fund": {"session": newest.isoformat(), "funds": by_fund},
         "share_booking": {
             "quarters": len(booking),
             "worst_with_earlier_shares": round(max(a for a, _ in booking), 6),
@@ -235,6 +246,7 @@ def newest_assets(conn: sqlite3.Connection, ticker: str) -> dict[date, float]:
 def markdown(s: dict[str, Any]) -> str:
     b = s["share_booking"]
     pro, dx, flow = s["proshares"], s["direxion_filings"], s["flow_per_1pct_musd"]
+    shown = [*SHOWN, s["flow_by_fund"]["session"]]
     worst = max(pro, key=lambda t: pro[t]["worst_assets_error"])
     checked = [t for t in pro if pro[t]["filings"]]
     filed = max(checked, key=lambda t: pro[t]["worst_filing_error"])
@@ -268,9 +280,9 @@ def markdown(s: dict[str, Any]) -> str:
         "",
         "Forced trading for a 1% index move, in $ millions:",
         "",
-        "| Traded ETF | " + " | ".join(next(iter(flow.values()))) + " |",
-        "|---|" + "---|" * len(FLOW_DATES),
-        *(f"| {t} | " + " | ".join(f"{v:,.1f}" for v in d.values()) + " |"
+        "| Traded ETF | " + " | ".join(shown) + " |",
+        "|---|" + "---|" * len(shown),
+        *(f"| {t} | " + " | ".join(f"{d[day]:,.1f}" for day in shown) + " |"
           for t, d in flow.items()),
         "",
         "## Direxion (quarterly, the secondary sample)",
