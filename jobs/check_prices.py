@@ -82,6 +82,11 @@ def second_source(
         for t, c in zip(result["timestamp"], result["indicators"]["quote"][0]["close"], strict=True)
         if c is not None
     }
+    # The latest session's close reaches the daily history late, but the quote has it at once.
+    quoted = result["meta"]
+    at = datetime.fromtimestamp(quoted["regularMarketTime"], UTC)
+    if at.astimezone(calendar.NEW_YORK).date() == last and at >= calendar.session_close(last):
+        closes.setdefault(last, float(quoted["regularMarketPrice"]))
     paid = result.get("events", {}).get("dividends", {}).values()
     return closes, {day(x["date"]): float(x["amount"]) for x in paid}
 

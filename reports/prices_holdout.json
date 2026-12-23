@@ -1,0 +1,302 @@
+{
+  "period": [
+    "2024-01-02",
+    "2026-12-22"
+  ],
+  "second_source": true,
+  "inputs": "83612ed44701957eafc2974d25ec37ef829a31afb1770ae510a54eee33236e78",
+  "failures": [],
+  "symbols": {
+    "QQQ": {
+      "sessions": 747,
+      "missing_minutes": 0,
+      "missing_share": 0.0,
+      "worst_day": "2026-12-22 (0 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 0,
+      "no_listing_auction": [
+        "2026-08-20"
+      ],
+      "no_opening_auction": [
+        "2026-12-22"
+      ],
+      "opening_over_50_bp_from_first_minute": [],
+      "auction_reported_late": [],
+      "auction_vs_last_minute_bp": {
+        "median": 0.69,
+        "p99": 10.18,
+        "over_50": []
+      },
+      "second_source": {
+        "compared": 746,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 0,
+        "not_explained_by_last_trade": [],
+        "largest": []
+      },
+      "dividends": {
+        "stored": 12,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    },
+    "SPY": {
+      "sessions": 747,
+      "missing_minutes": 0,
+      "missing_share": 0.0,
+      "worst_day": "2026-12-22 (0 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 0,
+      "no_listing_auction": [
+        "2025-09-05"
+      ],
+      "no_opening_auction": [],
+      "opening_over_50_bp_from_first_minute": [],
+      "auction_reported_late": [],
+      "auction_vs_last_minute_bp": {
+        "median": 0.71,
+        "p99": 6.03,
+        "over_50": [
+          "2025-04-09 96 bp"
+        ]
+      },
+      "second_source": {
+        "compared": 746,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 0,
+        "not_explained_by_last_trade": [],
+        "largest": []
+      },
+      "dividends": {
+        "stored": 12,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    },
+    "IWM": {
+      "sessions": 747,
+      "missing_minutes": 0,
+      "missing_share": 0.0,
+      "worst_day": "2026-12-22 (0 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 0,
+      "no_listing_auction": [
+        "2026-08-20"
+      ],
+      "no_opening_auction": [],
+      "opening_over_50_bp_from_first_minute": [],
+      "auction_reported_late": [],
+      "auction_vs_last_minute_bp": {
+        "median": 0.97,
+        "p99": 5.27,
+        "over_50": [
+          "2026-06-26 74 bp"
+        ]
+      },
+      "second_source": {
+        "compared": 746,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 0,
+        "not_explained_by_last_trade": [],
+        "largest": []
+      },
+      "dividends": {
+        "stored": 12,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    },
+    "DIA": {
+      "sessions": 747,
+      "missing_minutes": 1008,
+      "missing_share": 0.00348,
+      "worst_day": "2025-04-28 (16 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 0,
+      "no_listing_auction": [
+        "2025-09-08"
+      ],
+      "no_opening_auction": [],
+      "opening_over_50_bp_from_first_minute": [],
+      "auction_reported_late": [],
+      "auction_vs_last_minute_bp": {
+        "median": 0.62,
+        "p99": 3.45,
+        "over_50": []
+      },
+      "second_source": {
+        "compared": 746,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 0,
+        "not_explained_by_last_trade": [],
+        "largest": []
+      },
+      "dividends": {
+        "stored": 36,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    },
+    "SOXX": {
+      "sessions": 747,
+      "missing_minutes": 925,
+      "missing_share": 0.00319,
+      "worst_day": "2024-01-12 (59 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 0,
+      "no_listing_auction": [],
+      "no_opening_auction": [],
+      "opening_over_50_bp_from_first_minute": [],
+      "auction_reported_late": [],
+      "auction_vs_last_minute_bp": {
+        "median": 1.63,
+        "p99": 14.72,
+        "over_50": [
+          "2026-11-05 75 bp"
+        ]
+      },
+      "second_source": {
+        "compared": 747,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 0,
+        "not_explained_by_last_trade": [],
+        "largest": []
+      },
+      "dividends": {
+        "stored": 12,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    },
+    "XLP": {
+      "sessions": 747,
+      "missing_minutes": 12,
+      "missing_share": 4e-05,
+      "worst_day": "2024-05-21 (2 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 0,
+      "no_listing_auction": [],
+      "no_opening_auction": [],
+      "opening_over_50_bp_from_first_minute": [],
+      "auction_reported_late": [],
+      "auction_vs_last_minute_bp": {
+        "median": 1.28,
+        "p99": 6.71,
+        "over_50": []
+      },
+      "second_source": {
+        "compared": 747,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 0,
+        "not_explained_by_last_trade": [],
+        "largest": []
+      },
+      "dividends": {
+        "stored": 12,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    },
+    "VIG": {
+      "sessions": 747,
+      "missing_minutes": 11624,
+      "missing_share": 0.04007,
+      "worst_day": "2026-10-12 (54 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 7,
+      "no_listing_auction": [],
+      "no_opening_auction": [],
+      "opening_over_50_bp_from_first_minute": [],
+      "auction_reported_late": [],
+      "auction_vs_last_minute_bp": {
+        "median": 1.27,
+        "p99": 10.11,
+        "over_50": []
+      },
+      "second_source": {
+        "compared": 747,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 0,
+        "not_explained_by_last_trade": [],
+        "largest": []
+      },
+      "dividends": {
+        "stored": 12,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    },
+    "USMV": {
+      "sessions": 747,
+      "missing_minutes": 5815,
+      "missing_share": 0.02005,
+      "worst_day": "2024-12-13 (49 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 6,
+      "no_listing_auction": [
+        "2025-09-05",
+        "2025-09-11"
+      ],
+      "no_opening_auction": [],
+      "opening_over_50_bp_from_first_minute": [],
+      "auction_reported_late": [],
+      "auction_vs_last_minute_bp": {
+        "median": 2.13,
+        "p99": 8.46,
+        "over_50": []
+      },
+      "second_source": {
+        "compared": 745,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 0,
+        "not_explained_by_last_trade": [],
+        "largest": []
+      },
+      "dividends": {
+        "stored": 12,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    },
+    "MDY": {
+      "sessions": 747,
+      "missing_minutes": 30043,
+      "missing_share": 0.10357,
+      "worst_day": "2024-08-16 (160 missing)",
+      "no_trade_in_5_minutes_before_signal": 0,
+      "no_trade_in_the_entry_minute": 44,
+      "no_listing_auction": [
+        "2025-09-05"
+      ],
+      "no_opening_auction": [],
+      "opening_over_50_bp_from_first_minute": [],
+      "auction_reported_late": [],
+      "auction_vs_last_minute_bp": {
+        "median": 0.79,
+        "p99": 7.55,
+        "over_50": []
+      },
+      "second_source": {
+        "compared": 746,
+        "median_gap_bp": 0.0,
+        "over_tolerance": 0,
+        "not_explained_by_last_trade": [],
+        "largest": []
+      },
+      "dividends": {
+        "stored": 12,
+        "missing_here": [],
+        "amount_differs": [],
+        "missing_there": []
+      }
+    }
+  }
+}

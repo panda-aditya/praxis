@@ -255,5 +255,5 @@ def test_fixes_add_a_missing_dividend_and_drop_a_repeated_one() -> None:
 
 def test_the_committed_fixes_load() -> None:
     changes = actions.fixes()
-    assert len(changes) == 9
+    assert len(changes) == 15
     assert all(calendar.is_session(f.ex_date) for f in changes)
