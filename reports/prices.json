@@ -3,6 +3,8 @@
     "2016-01-04",
     "2023-12-29"
   ],
+  "second_source": true,
+  "inputs": "af34a8e6635a70657eeeebc708b71d04d095ed9b2d828852757a97fbe5460b68",
   "failures": [],
   "symbols": {
     "QQQ": {
@@ -13,6 +15,10 @@
       "no_trade_in_5_minutes_before_signal": 0,
       "no_trade_in_the_entry_minute": 0,
       "no_listing_auction": [],
+      "no_opening_auction": [],
+      "opening_over_50_bp_from_first_minute": [
+        "2020-03-16"
+      ],
       "auction_reported_late": [],
       "auction_vs_last_minute_bp": {
         "median": 1.12,
@@ -45,6 +51,8 @@
       "no_trade_in_5_minutes_before_signal": 0,
       "no_trade_in_the_entry_minute": 0,
       "no_listing_auction": [],
+      "no_opening_auction": [],
+      "opening_over_50_bp_from_first_minute": [],
       "auction_reported_late": [
         "2019-08-12"
       ],
@@ -86,6 +94,13 @@
       "no_listing_auction": [
         "2017-03-20",
         "2019-08-12"
+      ],
+      "no_opening_auction": [
+        "2021-09-02",
+        "2021-09-14"
+      ],
+      "opening_over_50_bp_from_first_minute": [
+        "2020-03-16"
       ],
       "auction_reported_late": [],
       "auction_vs_last_minute_bp": {
@@ -129,6 +144,8 @@
       "no_listing_auction": [
         "2017-03-20"
       ],
+      "no_opening_auction": [],
+      "opening_over_50_bp_from_first_minute": [],
       "auction_reported_late": [
         "2019-08-12"
       ],
@@ -163,6 +180,13 @@
       "no_trade_in_the_entry_minute": 146,
       "no_listing_auction": [
         "2016-01-15"
+      ],
+      "no_opening_auction": [
+        "2016-02-12"
+      ],
+      "opening_over_50_bp_from_first_minute": [
+        "2016-11-09",
+        "2020-03-13"
       ],
       "auction_reported_late": [],
       "auction_vs_last_minute_bp": {
@@ -202,6 +226,15 @@
         "2017-03-20",
         "2019-08-12"
       ],
+      "no_opening_auction": [
+        "2021-09-02",
+        "2021-09-14"
+      ],
+      "opening_over_50_bp_from_first_minute": [
+        "2016-01-25",
+        "2016-07-28",
+        "2020-04-07"
+      ],
       "auction_reported_late": [],
       "auction_vs_last_minute_bp": {
         "median": 1.78,
@@ -240,6 +273,8 @@
         "2018-05-25",
         "2019-01-17"
       ],
+      "no_opening_auction": [],
+      "opening_over_50_bp_from_first_minute": [],
       "auction_reported_late": [
         "2019-08-12"
       ],
@@ -275,6 +310,12 @@
         "2017-03-20",
         "2017-09-12",
         "2019-08-12"
+      ],
+      "no_opening_auction": [
+        "2021-09-14"
+      ],
+      "opening_over_50_bp_from_first_minute": [
+        "2018-12-12"
       ],
       "auction_reported_late": [],
       "auction_vs_last_minute_bp": {
@@ -316,6 +357,8 @@
       "no_listing_auction": [
         "2017-03-20"
       ],
+      "no_opening_auction": [],
+      "opening_over_50_bp_from_first_minute": [],
       "auction_reported_late": [
         "2019-08-12"
       ],

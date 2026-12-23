@@ -12,9 +12,17 @@ from functools import partial
 
 import numpy as np
 
-from praxis import calendar, holdout, market
+from praxis import calendar, holdout
 from praxis.flow import signal
-from praxis.flow.facts import AFTERNOON, LAST, PROSHARES, WITH_DIREXION, Facts, NoPriceError
+from praxis.flow.facts import (
+    AFTERNOON,
+    EARLIER,
+    LAST,
+    PROSHARES,
+    WITH_DIREXION,
+    Facts,
+    NoPriceError,
+)
 from praxis.store.funds import MissingFundDataError
 from praxis.study.regression import Design, Floats, Ints
 from praxis.study.spec import REFERENCE_YEAR, Sample
@@ -71,7 +79,7 @@ def build(
     window = LAST if sample.window == "last" else AFTERNOON
     issuers = WITH_DIREXION if sample.direxion else PROSHARES
     days = [d for d in calendar.sessions(first, last) if window.exists(d)]
-    warm = calendar.sessions(first, last)[signal.VOLUME_SESSIONS + 1]
+    warm = calendar.sessions(first, last)[signal.VOLUME_SESSIONS]
     rows: list[tuple[float, ...]] = []
     for index, symbol in enumerate(sample.symbols):
         history: list[float | None] = []  # one entry per session, None where it has no signal
@@ -102,6 +110,23 @@ def build(
     return Panel(sample.symbols, symbol_, day, year, *(a[:, i] for i in range(3, 10)))
 
 
+def half_hour_earlier(facts: Facts, panel: Panel) -> Panel:
+    """The same rows with everything moved half an hour back: the day's return up to 15:00,
+    and the return from 15:01 to 15:30. Flow intensity is unchanged, because it uses nothing
+    from the day itself. Shows whether the move comes before the study's entry."""
+    r, out = np.empty(len(panel)), np.empty(len(panel))
+    for i in range(len(panel)):
+        symbol, day = panel.symbols[panel.symbol[i]], date.fromordinal(int(panel.day[i]))
+        r[i] = signal.day_return(facts, symbol, day, EARLIER.start(day))
+        entry = facts.entry_price(symbol, day, EARLIER).value
+        out[i] = facts.last_price(symbol, day, EARLIER.end(day)).value / entry - 1
+    nothing = np.full(len(panel), math.nan)
+    return replace(
+        panel, r_day=r, pressure=panel.intensity * r, to_close=out,
+        next_open=nothing, next_close=nothing,
+    )  # fmt: skip
+
+
 def design(panel: Panel, *, c_by_year: bool = False) -> Design:
     """The regressors of the frozen model. Years and ETFs without rows get no column."""
     columns: list[Floats] = []
@@ -128,6 +153,3 @@ def design(panel: Panel, *, c_by_year: bool = False) -> Design:
         columns.append(panel.z * r)
         names.append("c")
     return Design(np.column_stack(columns), names, panel.day)
-
-
-PERIOD = market.DEVELOPMENT

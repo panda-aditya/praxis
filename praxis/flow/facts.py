@@ -46,11 +46,12 @@ class Window:
     """The half hour the study looks at: before the close, or 14:00 to 14:30 (a placebo)."""
 
     name: str
-    fixed: time | None = None  # New York time; None means the last half hour
+    fixed: time | None = None  # New York time; None means counted back from the close
+    before_close: timedelta = HALF_HOUR
 
     def start(self, session: date) -> datetime:
         if self.fixed is None:
-            return calendar.session_close(session) - HALF_HOUR
+            return calendar.session_close(session) - self.before_close
         return datetime.combine(session, self.fixed, calendar.NEW_YORK).astimezone(
             calendar.session_open(session).tzinfo
         )
@@ -64,6 +65,7 @@ class Window:
 
 
 LAST = Window("last half hour")
+EARLIER = Window("the half hour before that", before_close=2 * HALF_HOUR)  # described only
 AFTERNOON = Window("14:00 to 14:30", time(14, 0))
 
 
@@ -158,7 +160,7 @@ class Facts:
             start, end = window.start(session), window.end(session)
             bars = self.minutes.session(symbol, session, end, first=start, before=end)
             total, since = float(np.dot(bars.vwap, bars.volume)), end
-            if window.fixed is None:
+            if end == calendar.session_close(session):
                 a = self.auction(symbol, session)
                 if a is not None:
                     total, since = total + a.price * a.size, a.available_at

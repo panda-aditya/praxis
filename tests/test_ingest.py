@@ -16,7 +16,7 @@ import pytest
 from praxis import calendar, config
 from praxis.ingest import alpaca_bars
 from praxis.ingest.alpaca_bars import AlpacaData, http_fetch, parse_dividend, parse_split
-from praxis.store.prices import PriceStore
+from praxis.store.prices import OpeningAuction, PriceStore
 from praxis.store.schema import connect
 from praxis.timeutil import to_iso
 
@@ -290,6 +290,32 @@ def test_auctions_are_read_by_ticker_at_the_time_and_merged_across_pages() -> No
     got = AlpacaData(fetch).opening_auctions(["PARA"], date(2024, 3, 1), date(2024, 3, 1))
     assert [(a.session, a.price) for a in got["PARA"]] == [(date(2024, 3, 1), 11.05)]
     assert all(params["asof"] == "-" for _, params in fetch.calls)
+
+
+def test_a_known_listing_exchange_beats_a_larger_print_elsewhere() -> None:
+    d = date(2024, 3, 1)
+    home = {"d": str(d), "o": [{"c": "O", "p": 100.0, "s": 10, "x": "P"}]}
+    away = {"d": str(d), "o": [{"c": "O", "p": 101.0, "s": 900, "x": "T"}]}
+    pages = [{"auctions": {"SPY": [home]}}, {"auctions": {"SPY": [away]}}]
+
+    def read(rows: list[dict[str, Any]]) -> list[OpeningAuction]:
+        data = AlpacaData(FakeFetch({("/v2/stocks/auctions", "SPY"): rows}))
+        return data.opening_auctions(["SPY"], d, d, lambda symbol, day: "P")["SPY"]
+
+    assert [(a.price, a.exchange) for a in read(pages)] == [(100.0, "P")]
+    assert read(pages[1:]) == []  # nothing from the listing exchange is no opening at all
+
+
+def test_replacing_auctions_keeps_what_was_removed(tmp_path: Path) -> None:
+    store = PriceStore(connect(tmp_path / "p.sqlite"))
+    d, now = date(2023, 3, 1), datetime(2023, 3, 9, tzinfo=UTC)
+    day = {"d": str(d), "o": [{"c": "O", "p": 101.0, "s": 900, "x": "T"}]}
+    wrong = alpaca_bars.parse_opening_auction("SPY", day, "test")
+    assert wrong is not None
+    store.write_auctions([wrong], now)
+    assert store.replace_auctions(["SPY"], d, d, [], now) == 1
+    assert store.opening_prices("SPY", d, d) == {}
+    assert [price for _, price, _, _ in store.auction_revisions("SPY", d, d)] == [101.0]
 
 
 def test_a_revised_bar_keeps_the_version_it_replaces(tmp_path: Path) -> None:

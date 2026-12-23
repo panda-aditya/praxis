@@ -49,6 +49,10 @@ def corrected(
     """The vendor's actions for ``symbols`` with every fix applied."""
     out = list(actions)
     wanted = set(symbols)
+    splits = [(a.symbol, a.ex_date) for a in out if a.kind == "split"]
+    twice = {s for s in splits if splits.count(s) > 1}
+    if twice:
+        raise ActionError(f"splits listed twice: {sorted(twice)}")
     for f in changes:
         if f.symbol not in wanted:
             continue

@@ -23,7 +23,7 @@ from praxis.market.minutes import Minutes, MinuteStore
 from praxis.store.funds import FundStore
 from praxis.store.prices import Bar, CorporateAction, OpeningAuction, PriceStore
 from praxis.store.schema import connect
-from praxis.study.panel import build
+from praxis.study.panel import build, half_hour_earlier
 from praxis.study.spec import Sample
 from praxis.timeutil import LookAheadError
 
@@ -306,6 +306,33 @@ def test_the_afternoon_placebo_uses_its_own_window(world: World) -> None:
     early = date(2021, 11, 26)
     assert not AFTERNOON.exists(early)
     assert LAST.start(early) == datetime(2021, 11, 26, 17, 30, tzinfo=UTC)
+
+
+def test_the_description_moves_everything_half_an_hour_back(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(signal, "HISTORY", 30)
+    t = calendar.session_close(TODAY)
+    for d in DAYS:
+        end = calendar.session_close(d)
+        world.bars["QQQ", d] = sorted(
+            [*world.bars["QQQ", d], (end - 59 * MINUTE, 300.0, 300.0, 10.0)]
+        )
+    world.bars["QQQ", TODAY] = [
+        (calendar.session_open(TODAY), 300.0, 303.0, 500.0),
+        (t - 59 * MINUTE, 304.0, 305.0, 500.0),  # 15:01
+        (t - 31 * MINUTE, 305.0, 306.0, 500.0),  # 15:29
+        (t - 29 * MINUTE, 310.0, 311.0, 500.0),
+    ]
+    f = world.facts("a")
+    panel = build(f, Sample("t", ("QQQ",)), FIRST, DAYS[-1])
+    got = half_hour_earlier(f, panel)
+    i = panel.day.tolist().index(TODAY.toordinal())
+    before = f.previous_close("QQQ", TODAY).value
+    assert got.r_day[i] == pytest.approx(303.0 / before - 1)
+    assert panel.r_day[i] == pytest.approx(306.0 / before - 1)
+    assert got.to_close[i] == pytest.approx(306.0 / 304.0 - 1)
+    assert got.z[i] == panel.z[i]
 
 
 def test_a_direxion_estimate_uses_only_filings_already_public(world: World) -> None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
+from typing import Any
 
 import numpy as np
 
@@ -168,7 +169,7 @@ def describe(panel: Panel) -> dict[str, object]:
     return out
 
 
-def as_json(e: Estimate) -> dict[str, object]:
+def as_json(e: Estimate) -> dict[str, Any]:
     return asdict(e) | {"by_year": {str(k): v for k, v in e.by_year.items()}}
 
 

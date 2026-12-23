@@ -167,6 +167,31 @@ class PriceStore:
             )
         return len(rows)
 
+    def replace_auctions(
+        self, symbols: Sequence[str], start: date, end: date,
+        auctions: Iterable[OpeningAuction], ingested_at: datetime,
+    ) -> int:  # fmt: skip
+        """Make ``auctions`` the only opening auctions of these symbols and dates. A stored
+        one that isn't among them is moved to ``auction_revisions``. Returns how many were."""
+        holdout.check(end)
+        auctions = list(auctions)
+        keep = {(a.symbol, a.session) for a in auctions}
+        gone = [(s, d.isoformat()) for s in symbols
+                for d in self.opening_prices(s, start, end) if (s, d) not in keep]  # fmt: skip
+        with self.conn:
+            self.conn.executemany(
+                "INSERT INTO auction_revisions (symbol, session, price, size, exchange, "
+                "source, available_at, ingested_at, replaced_at) SELECT symbol, session, "
+                "price, size, exchange, source, available_at, ingested_at, ? "
+                "FROM opening_auctions WHERE symbol = ? AND session = ?",
+                [(to_iso(ingested_at), *g) for g in gone],
+            )
+            self.conn.executemany(
+                "DELETE FROM opening_auctions WHERE symbol = ? AND session = ?", gone
+            )
+        self.write_auctions(auctions, ingested_at)
+        return len(gone)
+
     def auction_revisions(
         self, symbol: str, start: date, end: date
     ) -> list[tuple[date, float, datetime, datetime]]:

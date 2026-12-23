@@ -197,22 +197,28 @@ class AlpacaData:
                     yield symbol, day
 
     def opening_auctions(
-        self, symbols: Sequence[str], start: date, end: date
+        self,
+        symbols: Sequence[str],
+        start: date,
+        end: date,
+        listing: Callable[[str, date], str] | None = None,
     ) -> dict[str, list[OpeningAuction]]:
         """Each session's opening-auction price over ``start..end``, read by ticker as it
-        traded on each date (like ``daily_bars``)."""
-        best: dict[tuple[str, date], OpeningAuction] = {}
+        traded on each date (like ``daily_bars``). ``listing`` gives the codes of the only
+        exchange whose auction counts; without it the largest print of any exchange does."""
         source = f"alpaca:{self.feed}:auction"
+        # A day may be split across pages: put its prints together before choosing one.
+        whole: dict[tuple[str, str], list[dict[str, Any]]] = {}
         for symbol, day in self.auction_days(symbols, start, end):
-            a = parse_opening_auction(symbol, day, source)
-            # A day may be split across pages: keep its largest print.
-            if a is not None and (
-                (symbol, a.session) not in best or a.size > best[symbol, a.session].size
-            ):
-                best[symbol, a.session] = a
+            whole.setdefault((symbol, str(day["d"])), []).extend(day.get("o") or [])
         out: dict[str, list[OpeningAuction]] = {s: [] for s in symbols}
-        for (symbol, _), a in sorted(best.items()):
-            out.setdefault(symbol, []).append(a)
+        for (symbol, d), prints in sorted(whole.items()):
+            if listing is not None:
+                codes = listing(symbol, date.fromisoformat(d))
+                prints = [p for p in prints if str(p.get("x") or "?") in codes]
+            a = parse_opening_auction(symbol, {"d": d, "o": prints}, source)
+            if a is not None:
+                out.setdefault(symbol, []).append(a)
         return out
 
     def corporate_actions(
